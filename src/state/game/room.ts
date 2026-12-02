@@ -6,6 +6,7 @@ import {
   removePlayerOnServer,
   roomState,
   type ClosedReason,
+  type RoomMode,
 } from '../../lib/rooms';
 import { clearSession, saveName, saveSession, savePendingLeave, takePendingLeave } from '../../lib/session';
 import { clearRoomNotifications, registerForPush } from '../../lib/push';
@@ -14,10 +15,10 @@ import { REQUEST_TIMEOUT_MS, withTimeout } from '../../lib/timeout';
 import { showToast } from '../../components/Toast';
 import { cleanName, cleanRoomCode, isRoomCode } from '../../lib/text';
 import { isRoomScreen, leaveCost } from '../nav';
-import { MIN_PLAYERS, PROTOCOL, isGameOn } from '../rules';
+import { PROTOCOL, isGameOn, minPlayers } from '../rules';
 import type { Engine, EngineFns } from './engine';
 import { closedMessage } from './messages';
-import type { EntryStatus } from './types';
+import type { EnterHow, EntryStatus } from './types';
 
 // What going into a room (create: roomCode null, or join) can't do, before
 // anything is asked of the server: no code, one that can't be a code, no
@@ -45,6 +46,7 @@ export function installRoom(e: Engine) {
     syncedRef,
     versionsRef,
     dbPhaseRef,
+    modeRef,
     pathRef,
     advanceTimerRef,
     snapTimerRef,
@@ -86,15 +88,17 @@ export function installRoom(e: Engine) {
     setJudgeWait,
     setRules,
     setResuming,
+    setRoomMode,
   } = e;
 
-  // Create a room (room = null) or join one by its code. `rejoin` only goes
-  // back to a room this phone is still in (the home screen, at launch): if
-  // it isn't any more, that's 'not_found' ('removed' if the host took this
-  // player out of its lobby), never a fresh join of a new room that happens
-  // to have the same code. Resolves to how it went; entryMessage says what
-  // to tell the player.
-  const enterRoom = async (roomCode: string | null, name: string, rejoin = false): Promise<EntryStatus> => {
+  // Create a room (room = null), a party one or a two-player one (`mode`), or
+  // join one by its code (its mode comes with it). `rejoin` only goes back to
+  // a room this phone is still in (the home screen, at launch): if it isn't
+  // any more, that's 'not_found' ('removed' if the host took this player out
+  // of its lobby), never a fresh join of a new room that happens to have the
+  // same code. Resolves to how it went; entryMessage says what to tell the
+  // player.
+  const enterRoom = async (roomCode: string | null, name: string, how: EnterHow = {}): Promise<EntryStatus> => {
     const problem = entryProblem(roomCode, name);
     if (problem) return problem;
     const user = cleanName(name);
@@ -104,17 +108,19 @@ export function installRoom(e: Engine) {
       e.returnToRoom();
       return 'ok';
     }
-    const res = code ? await joinRoom(code, user, rejoin) : await createRoom(user);
+    const res = code ? await joinRoom(code, user, how.rejoin) : await createRoom(user, how.mode);
     if (res.status !== 'ok') return res.status;
     if (roomRef.current) resetLocal(); // the server has already taken us out of the old room
-    await connect(res.room, res.name, res.userId);
+    await connect(res.room, res.name, res.userId, res.mode);
     return 'ok';
   };
 
-  const connect = async (code: string, user: string, userId: string) => {
+  const connect = async (code: string, user: string, userId: string, mode: RoomMode) => {
     usernameRef.current = user;
     userIdRef.current = userId;
     roomRef.current = code;
+    modeRef.current = mode;
+    setRoomMode(mode);
     roundRef.current = 0;
     phaseRef.current = 'lobby';
     syncedRef.current = false;
@@ -191,6 +197,8 @@ export function installRoom(e: Engine) {
     subscribedRef.current = false;
     if (channel) supabase.removeChannel(channel);
     roomRef.current = '';
+    modeRef.current = 'party';
+    setRoomMode('party');
     membersRef.current = [];
     presenceRef.current = [];
     isKeeperRef.current = false;
@@ -244,7 +252,7 @@ export function installRoom(e: Engine) {
   // What leaving costs, for the question that asks (../nav leaveCost). If too
   // few would be left to play on without this player, the game ends for
   // everyone (rooms.sql leave_room_as), and the question says so.
-  const leaveLine = () => leaveCost(gameOn(), gameOn() && e.orderedNames().length - 1 < MIN_PLAYERS);
+  const leaveLine = () => leaveCost(gameOn(), gameOn() && e.orderedNames().length - 1 < minPlayers(modeRef.current));
 
   // Leave game, and Back during a game, ask first. The game carries on behind
   // the question: it has other players waiting on it.

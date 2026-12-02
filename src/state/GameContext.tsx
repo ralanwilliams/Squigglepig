@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { usePathname } from 'expo-router';
-import { leaveRoomOnServer, touchRoom, type Member } from '../lib/rooms';
+import { leaveRoomOnServer, touchRoom, type Member, type RoomMode } from '../lib/rooms';
 import { registerForPush } from '../lib/push';
 import { savePendingLeave, takePendingLeave } from '../lib/session';
 import { useBackGuard } from '../lib/backGuard';
@@ -21,6 +21,7 @@ import { installTurns } from './game/turns';
 import { installRounds } from './game/rounds';
 import { installReveal } from './game/reveal';
 import { installPigOff } from './game/pigOff';
+import { installDuel } from './game/duel';
 import { installChannel, listenForDev } from './game/channel';
 import { installRoom } from './game/room';
 import { deriveView } from './game/view';
@@ -30,7 +31,7 @@ import type { ConnStatus, Game, Turn } from './game/types';
 // in ./game (one file per concern); the screens take what they need of them
 // from here, as they always have.
 export { NAME_MAX } from '../lib/text';
-export { MAX_PLAYERS, MIN_PLAYERS, isBlankCell, isEmptyTurn, nextShown, prevFor } from './rules';
+export { MAX_PLAYERS, MIN_PLAYERS, isBlankCell, isEmptyTurn, maxPlayers, minPlayers, nextShown, prevFor } from './rules';
 export type { Cell, Chain, Phase, Prev, Rules } from './rules';
 export type { PigOff } from './wire';
 export { entryMessage } from './game/messages';
@@ -123,6 +124,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [resuming, setResuming] = useState(false);
   const [rules, setRules] = useState<Rules>(1);
   const [dockedAt, setDockedAt] = useState<Record<string, string>>({});
+  const [mode, setRoomMode] = useState<RoomMode>('party');
 
   const myAvatar = useMyAvatar();
   const pathname = usePathname();
@@ -160,6 +162,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setResuming,
         setRules,
         setDockedAt,
+        setRoomMode,
       },
       pathname,
       myAvatar,
@@ -175,6 +178,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       installRounds,
       installReveal,
       installPigOff,
+      installDuel,
       installChannel,
       installRoom,
     ]) {
@@ -269,12 +273,14 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     skip: e.skipRef.current,
     versions: e.versionsRef.current,
     leader: e.leaderRef.current,
+    mode,
   });
   return (
     <GameCtx.Provider
       value={{
         username,
         room,
+        mode,
         host: view.host,
         canStart: view.canStart,
         outdated: view.outdated,

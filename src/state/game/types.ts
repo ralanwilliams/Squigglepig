@@ -1,5 +1,5 @@
 import type { Avatar } from '../../avatar/avatar';
-import type { Entry } from '../../lib/rooms';
+import type { Entry, RoomMode } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Prev, Rules } from '../rules';
 import type { PigOff } from '../wire';
 
@@ -19,11 +19,17 @@ export type Handed = Turn & { cell: Cell; echoed: boolean; tries: number };
 // How enterRoom went, and what to tell the player when it didn't (messages.ts
 // entryMessage).
 export type EntryStatus = Entry['status'] | 'no_keys' | 'no_name' | 'no_code' | 'bad_code';
+// How enterRoom goes in: `rejoin`, only back to a room this phone is still in
+// (the home screen, at launch); `mode`, the kind of room to create (Create).
+export type EnterHow = { rejoin?: boolean; mode?: RoomMode };
 
 // What the screens see (useGame).
 export type Game = {
   username: string;
   room: string;
+  // What the room is for: a party game, or two players (../rules minPlayers,
+  // and the two-player game: Two player there).
+  mode: RoomMode;
   // The host (../rules roomHost): the player in the room longest, away or not.
   // It moves only when they tap Leave game.
   host: string;
@@ -83,7 +89,7 @@ export type Game = {
   // may be about to move.
   resuming: boolean;
   // Actions
-  enterRoom: (room: string | null, username: string, rejoin?: boolean) => Promise<EntryStatus>;
+  enterRoom: (room: string | null, username: string, how?: EnterHow) => Promise<EntryStatus>;
   // Back to the room's screen from elsewhere in the app (Home's Back to room).
   returnToRoom: () => void;
   askToLeave: () => void; // Leave game: "Are you sure?", then out of the room

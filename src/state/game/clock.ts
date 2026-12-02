@@ -114,7 +114,13 @@ export function installClock(e: Engine) {
     const job = (ready: boolean, act: () => void) =>
       ready ? { key: `${id}:ready`, at: null, act } : { key: id, at: timeUp, act };
     if (isTurnPhase(p)) return job(e.stageSettled(), e.forceAdvance);
-    if (p === 'pigoff') return pigOffRef.current?.matches ? job(false, e.pigOffNext) : job(e.pigOffAllIn(), e.sendPigOffResult);
+    if (p === 'pigoff') {
+      const po = pigOffRef.current;
+      // None yet: a two-player game that has just started, waiting for its
+      // first round (./duel.ts), which is due at once.
+      if (!po) return job(true, e.pigOffNext);
+      return po.matches ? job(false, e.pigOffNext) : job(e.pigOffAllIn(), e.sendPigOffResult);
+    }
     if (p === 'reveal') {
       return revealIndexRef.current >= chainsRef.current.length ? job(true, e.finishRound) : job(false, e.forceRevealChain);
     }

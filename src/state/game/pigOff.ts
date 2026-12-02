@@ -6,7 +6,8 @@ import { PIG_OFF_TRIES, pigOffOutcome } from '../rules';
 import type { PigOff } from '../wire';
 import type { Engine, EngineFns } from './engine';
 
-// ---- Pig Off (../rules): the tie-breaker at the end of a game ----
+// ---- Pig Off (../rules): the tie-breaker at the end of a game, and every
+// round of a two-player game (./duel.ts) ----
 export function installPigOff(e: Engine) {
   const {
     pigOffRef,
@@ -115,7 +116,10 @@ export function installPigOff(e: Engine) {
   // The keeper, when the results have had their time: the game is over if
   // someone won (or it's been tied PIG_OFF_TRIES times: they share the win,
   // or only one of them is left), else again with just the ones still tied.
+  // In a two-player room every go is a round of its game, and what comes
+  // next is that game's to say (./duel.ts).
   const pigOffNext = () => {
+    if (e.inDuel()) return e.duelNext();
     const po = pigOffRef.current;
     if (!e.actsForClock() || !po?.matches) return;
     const names = e.orderedNames();
@@ -124,9 +128,11 @@ export function installPigOff(e: Engine) {
     else startPigOff(tied, po.attempt + 1);
   };
 
-  // The keeper's clock ran out: the drawing time (score what's in), or the results.
+  // The keeper's clock ran out: the drawing time (score what's in), or the
+  // results, or a two-player game's first round that hasn't started.
   const pigOffTimeUp = () => {
-    if (!pigOffRef.current?.matches) sendPigOffResult();
+    const po = pigOffRef.current;
+    if (po && !po.matches) sendPigOffResult();
     else pigOffNext();
   };
 

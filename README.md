@@ -12,7 +12,9 @@ faithful saves both earn points.
 ## How to play
 
 1. One person taps **Create Game** to get a 4-letter room code; everyone else taps
-   **Join Game** and enters it. When the group is in the lobby, the host (whoever
+   **Join Game** and enters it. (For just two people, choose **Two player** on
+   Create: every round you both draw the same drawing from memory, the closer
+   match takes a point, and the first to the points to win wins.) When the group is in the lobby, the host (whoever
    has been in the room longest) picks the points-to-win and taps **Start**; while
    the host is away, anyone in the lobby can. Everyone stays in the room until
    they tap **Leave game**: closing the app only marks them away (and sends them

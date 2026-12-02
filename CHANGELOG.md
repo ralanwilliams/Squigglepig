@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.14.0]
+
+### Added
+- Two player: tap Create Game and choose Two player to play with just one friend. The room holds the two of you, and every round you're both shown a drawing for a moment, then draw it from memory. The closer match takes a point; a tie scores nobody, and a new drawing goes again. The first to the points to win, set in the lobby, wins, and the winner's celebration plays over the final scores if they've chosen one. If either of you taps Leave game, the game ends. Both players need Squigglepig 2.14: the lobby says who needs to update
+- Create Game asks which game first, Party game (3 to 12 players) or Two player, with a line saying who each is for
+- The host can take a player who's away out of the lobby: tap Remove next to their name. It's for someone who wandered off, or for the seat you left behind after switching to another phone or browser, which keeps your name until it's gone. The player is told why when they come back, and can join again with the room code. In a long list, the host sees the players who are away first, so Remove is always in reach
+- Home is the first row in the ☰ menu, on every screen but Home itself. In a room, you stay in it, as you do with Back
+
+### Changed
+- A lobby, or the scoreboard after a game, now waits 30 minutes for someone to do something before it closes, instead of 10, so friends who arrive later still get in. A game in progress still closes after 10
+- Your player name is remembered between games, on Create Game and Join Game
+- Pasting a whole invite message, or just the room link, into the room code box puts in the right code
+- Joining or creating another room while your game is on asks first, as Leave game does, since it takes you out of that game
+- Tapping another invite link while Join Game is open puts its room code in the box
+- On a connection that has stopped answering, getting into a room gives up after 15 seconds and says it couldn't reach the server, instead of staying on "Joining…"
+- "There's no room ABCD" now reads "Room ABCD isn't open: it may have closed, or the code may be wrong"
+- When someone in the room already has your name, it says that if it's you on another phone or browser, the host can remove the old one
+- If the lobby still can't connect after 15 seconds, it suggests switching between Wi-Fi and mobile data
+- Back gets you Home sooner: a prize's See your themes, See art supplies or Dress your pig after a solo game, and the menu's pages opened from the Play Solo list, open straight over Home
+- Help & FAQ explains Two player and Remove, and the Privacy Policy and Terms of Service cover Remove and the longer wait in the lobby
+
+### Fixed
+- A bad connection while your sign-in was being renewed could quietly give you a new player, losing your place in your room ("That room has closed"). It now counts as being offline, and you keep your place
+- In a Pig Off's results, the winner's row was cut off at both sides as it burst out bigger, and a tied row shook past the edges. Both now stay on screen
+
 ## [2.13.1]
 
 ### Fixed

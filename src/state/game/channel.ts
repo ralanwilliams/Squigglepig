@@ -8,10 +8,12 @@ import { PACK } from '../../arcade/games/memory/pack';
 import {
   MIN_PLAYERS,
   ROUND_FLOW,
+  asDuelGame,
   asRules,
   verdictForAdvance,
   verdictForCell,
   verdictForChainScored,
+  verdictForDuel,
   verdictForGameOver,
   verdictForPigOff,
   verdictForPigOffTurn,
@@ -77,7 +79,7 @@ export function installChannel(e: Engine) {
     revealIndexRef,
     revealStepRef,
     chainsRef,
-    promptsAtRef,
+    gameStartedAtRef,
     presenceRef,
     versionsRef,
     keeperRef,
@@ -139,7 +141,8 @@ export function installChannel(e: Engine) {
     };
     on('to-prompts', (p) => {
       const t = asTarget(p.target);
-      if (t === null) return;
+      // A party game: never in a two-player room.
+      if (t === null || e.inDuel()) return;
       // Started on an app that plays the old way (a shared trough, a Round 1
       // view): this one can't play that game. It says so and stays where it is.
       if ((asInt(p.v, 1, 1000) ?? 1) < ROUND_FLOW) {
@@ -148,12 +151,27 @@ export function installChannel(e: Engine) {
       }
       // Two players tapping New game together send two: the second, a moment
       // after the first, would throw away the prompts everyone has started on.
-      if (phaseRef.current === 'prompts' && roundRef.current === 0 && Date.now() - promptsAtRef.current < 10_000) return;
+      if (phaseRef.current === 'prompts' && roundRef.current === 0 && Date.now() - gameStartedAtRef.current < 10_000) return;
       const roster = asRoster(p.roster) ?? e.orderedNames();
       if (roster.length < MIN_PLAYERS) return;
-      promptsAtRef.current = Date.now();
+      gameStartedAtRef.current = Date.now();
       // The game's scoring rules: whoever started it says.
       e.onToPrompts(t, asRules(asInt(p.rules, 1, 1000)), roster);
+    });
+    // A two-player game (../rules Two player), only in a two-player room. One
+    // that names a game this app doesn't have yet says so, and stays put.
+    // Both players tapping New game together send two with the same round:
+    // the second, and an old one sent late, are ignored (verdictForDuel).
+    on('duel', (p) => {
+      const t = asTarget(p.target);
+      const players = asNames(p.players);
+      const round = asInt(p.round, 1, 100_000);
+      if (t === null || round === null || players.length !== 2 || !e.inDuel()) return;
+      if (!asDuelGame(p.game)) {
+        showToast('This game needs the latest version of Squigglepig. Update the app to play it.', 6000);
+        return;
+      }
+      if (fits('duel', verdictForDuel(position(), round))) e.onDuel(t, players, round);
     });
     on('round', (p) => {
       const round = asInt(p.round, 0, 100_000);

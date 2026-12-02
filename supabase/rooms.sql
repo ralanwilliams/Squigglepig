@@ -36,16 +36,22 @@ create extension if not exists pg_net;
 -- of it at every step, so if everyone closes the app the first one back picks
 -- it up. The snapshot (prompts, drawings, guesses, scores) is deleted when the
 -- game ends or the room closes. `paused_told_at` is when everyone in its game
--- was last told they're all away and it's paused (tell_paused_rooms).
+-- was last told they're all away and it's paused (tell_paused_rooms). `mode`
+-- is what the room is for, set when it's made and kept: 'party' (3 to 12
+-- players) or 'two' (exactly 2: a two-player game). A copy of this file from
+-- before two-player rooms made every room a party one, as the default still
+-- does.
 create table if not exists public.rooms (
   code text primary key check (code ~ '^[A-Z0-9]{4}$'),
   phase text not null default 'lobby' check (phase in ('lobby', 'playing')),
   created_at timestamptz not null default now(),
   last_active_at timestamptz not null default now(),
   snapshot jsonb,
-  paused_told_at timestamptz
+  paused_told_at timestamptz,
+  mode text not null default 'party' check (mode in ('party', 'two'))
 );
 alter table public.rooms add column if not exists paused_told_at timestamptz;
+alter table public.rooms add column if not exists mode text not null default 'party' check (mode in ('party', 'two'));
 
 -- Who is in each room. `left_at` is set when someone taps Leave game during a
 -- game: they stay listed (their score still shows) until the game ends. In the
@@ -191,6 +197,18 @@ returns int language sql immutable set search_path = '' as $$
   select case when p_phase = 'playing' then 10 else 30 end;
 $$;
 
+-- The fewest and the most players a room's game takes, by its mode: a party
+-- game 3 to 12, a two-player game exactly 2. (minPlayers and maxPlayers in
+-- src/state/rules.ts say the same.)
+create or replace function public.min_players(p_mode text)
+returns int language sql immutable set search_path = '' as $$
+  select case when p_mode = 'two' then 2 else 3 end;
+$$;
+create or replace function public.max_players(p_mode text)
+returns int language sql immutable set search_path = '' as $$
+  select case when p_mode = 'two' then 2 else 12 end;
+$$;
+
 -- Whether a room has gone its idle_minutes without anyone doing anything in
 -- it. Such a room is closed: close_idle_rooms deletes it on its next run
 -- (within a minute), and until then nobody can join it, come back to it,
@@ -236,11 +254,11 @@ begin
 end $$;
 
 -- Take `who` out of a room: in the lobby they're gone; mid-game they're marked
--- as left (still on the scoreboard), and if that leaves fewer than 3 in the
--- game it can't go on: it ends for everyone, and the room closes, telling
--- them why (close_room 'players'). The last one out closes the room; anyone
--- else leaving counts as something done in it, unless it has already closed
--- for being idle.
+-- as left (still on the scoreboard), and if that leaves fewer than its game
+-- takes (min_players: 3, or 2 in a two-player room) it can't go on: it ends
+-- for everyone, and the room closes, telling them why (close_room 'players').
+-- The last one out closes the room; anyone else leaving counts as something
+-- done in it, unless it has already closed for being idle.
 create or replace function public.leave_room_as(p_code text, p_user uuid)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -256,7 +274,7 @@ begin
     where room = p_code and user_id = p_user and left_at is null;
     if found then
       select count(*) into v_left from public.room_members where room = p_code and left_at is null;
-      if v_left between 1 and 2 then -- under 3: MIN_PLAYERS in src/state/rules.ts
+      if v_left between 1 and public.min_players(r.mode) - 1 then
         perform public.close_room(p_code, 'players');
         return;
       end if;
@@ -272,13 +290,17 @@ end $$;
 
 -- ---- What the app calls ----------------------------------------------------
 
--- Make a room with a fresh code and put the caller in it. Leaves any other
--- room first: a player is in one room at a time.
-create or replace function public.create_room(p_name text)
+-- Make a room with a fresh code and put the caller in it: a party room, or
+-- with p_mode 'two' a two-player one (anything else is a party room, and an
+-- app from before two-player rooms doesn't say). Leaves any other room first:
+-- a player is in one room at a time.
+drop function if exists public.create_room(text);
+create or replace function public.create_room(p_name text, p_mode text default 'party')
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   chars constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; -- also src/lib/text.ts
   v_name text := public.clean_name(p_name);
+  v_mode text := case when p_mode = 'two' then 'two' else 'party' end;
   v_code text;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
@@ -291,7 +313,7 @@ begin
       v_code := v_code || substr(chars, 1 + floor(random() * length(chars))::int, 1);
     end loop;
     begin
-      insert into public.rooms (code) values (v_code);
+      insert into public.rooms (code, mode) values (v_code, v_mode);
       exit;
     exception when unique_violation then
       -- That code is in use: roll another.
@@ -299,16 +321,16 @@ begin
   end loop;
   delete from public.closed_rooms where code = v_code; -- a room of the same name before
   insert into public.room_members (room, user_id, name) values (v_code, auth.uid(), v_name);
-  return jsonb_build_object('status', 'ok', 'room', v_code, 'name', v_name);
+  return jsonb_build_object('status', 'ok', 'room', v_code, 'name', v_name, 'mode', v_mode);
 end $$;
 
 -- Join a room by its code, or come back to one you're already in (from the
 -- background, or a reopened app). A room gone idle (room_is_idle) is closed,
 -- for everyone ('not_found'): it goes now, if the sweep hasn't got to it yet.
--- Newcomers can only join in the lobby, and only while fewer than 12 players
--- are in it ('room_full'; MAX_PLAYERS in src/state/rules.ts says the same).
--- The room row is locked first, so two people joining at once can't both take
--- the last place.
+-- Newcomers can only join in the lobby, and only while there's a place in it
+-- (max_players: 12, or 2 in a two-player room; 'room_full' otherwise). The
+-- room row is locked first, so two people joining at once can't both take the
+-- last place. Whoever gets in is told the room's mode.
 -- A returning member keeps the name they joined with: the game's scores are
 -- kept by name. With p_rejoin (the app reopening into its saved room) it only
 -- comes back: if the caller isn't in that room any more it's 'not_found', or
@@ -322,7 +344,6 @@ declare
   -- Codes are capitals, whatever case they're typed in.
   v_code text := upper(btrim(p_code));
   v_name text := public.clean_name(p_name);
-  max_players constant int := 12;
   r public.rooms;
   m public.room_members;
 begin
@@ -338,7 +359,7 @@ begin
   if found and m.left_at is null then
     update public.room_members set away_at = null where room = v_code and user_id = auth.uid() and away_at is not null;
     update public.rooms set last_active_at = now() where code = v_code;
-    return jsonb_build_object('status', 'ok', 'room', v_code, 'name', m.name);
+    return jsonb_build_object('status', 'ok', 'room', v_code, 'name', m.name, 'mode', r.mode);
   end if;
   if p_rejoin then
     return jsonb_build_object('status', case
@@ -346,7 +367,7 @@ begin
       then 'removed' else 'not_found' end);
   end if;
   if found or r.phase <> 'lobby' then return jsonb_build_object('status', 'in_progress'); end if;
-  if (select count(*) from public.room_members where room = v_code and left_at is null) >= max_players then
+  if (select count(*) from public.room_members where room = v_code and left_at is null) >= public.max_players(r.mode) then
     return jsonb_build_object('status', 'room_full');
   end if;
   if char_length(v_name) not between 1 and 24 then return jsonb_build_object('status', 'bad_name'); end if;
@@ -365,7 +386,7 @@ begin
   perform public.leave_room_as(o.room, auth.uid())
   from public.room_members o where o.user_id = auth.uid() and o.room <> v_code and o.left_at is null;
   update public.rooms set last_active_at = now() where code = v_code;
-  return jsonb_build_object('status', 'ok', 'room', v_code, 'name', v_name);
+  return jsonb_build_object('status', 'ok', 'room', v_code, 'name', v_name, 'mode', r.mode);
 end $$;
 
 -- Leave game.
@@ -435,6 +456,7 @@ begin
   return jsonb_build_object(
     'status', 'ok',
     'phase', r.phase,
+    'mode', r.mode,
     'members', coalesce((
       select jsonb_agg(jsonb_build_object(
         'id', m.user_id,
@@ -472,17 +494,19 @@ begin
   where room = upper(btrim(p_code)) and user_id = auth.uid() and left_at is null;
 end $$;
 
--- Start a game: the room closes to newcomers. Needs 3 players in the room
--- (away ones count), and a room that hasn't closed for being idle. Starting
--- counts as something done in it, so a lobby that sat quiet for longer than
--- a game's idle_minutes doesn't close as its game begins.
+-- Start a game: the room closes to newcomers. Needs as many players in the
+-- room as its game takes (min_players: 3, or 2 in a two-player room; away
+-- ones count), and a room that hasn't closed for being idle. Starting counts
+-- as something done in it, so a lobby that sat quiet for longer than a game's
+-- idle_minutes doesn't close as its game begins.
 create or replace function public.start_game(p_code text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
   v_code text := upper(btrim(p_code));
 begin
   if not public.is_room_member('room:' || v_code) then return false; end if;
-  if (select count(*) from public.room_members where room = v_code and left_at is null) < 3 then
+  if (select count(*) from public.room_members where room = v_code and left_at is null)
+     < public.min_players((select mode from public.rooms where code = v_code)) then
     return false;
   end if;
   update public.rooms set phase = 'playing', snapshot = null, last_active_at = now()
@@ -644,14 +668,15 @@ end $$;
 -- game's snapshot, once each time it happens. The 15 seconds let a player
 -- going from one app to another, or switching phones, pass without a word. (A
 -- player on 2.9.0 never says they're away, so a game with one in it isn't
--- told.)
+-- told.) A two-player game is played as rounds of the Pig Off, but isn't one
+-- to its players, so it's never called that.
 create or replace function public.tell_paused_rooms()
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   g record;
 begin
   for g in
-    select r.code, r.snapshot ->> 'phase' as phase
+    select r.code, r.mode, r.snapshot ->> 'phase' as phase
     from public.rooms r
     join public.room_members m on m.room = r.code and m.left_at is null
     where r.phase = 'playing' and not public.room_is_idle(r.phase, r.last_active_at)
@@ -669,7 +694,7 @@ begin
         when 'draw' then 'Come back to draw!'
         when 'caption' then 'Come back to guess!'
         when 'reveal' then 'Come back for the reveal!'
-        when 'pigoff' then 'Come back for the Pig Off!'
+        when 'pigoff' then case when g.mode = 'two' then 'Come back to draw!' else 'Come back for the Pig Off!' end
         else 'Come back to play!'
       end,
       jsonb_build_object('room', g.code, 'kind', 'paused')
@@ -714,10 +739,12 @@ revoke execute on function
   public.is_room_member(text),
   public.push(uuid[], text, text, jsonb),
   public.idle_minutes(text),
+  public.min_players(text),
+  public.max_players(text),
   public.room_is_idle(text, timestamptz),
   public.close_room(text, text),
   public.leave_room_as(text, uuid),
-  public.create_room(text),
+  public.create_room(text, text),
   public.join_room(text, text, boolean),
   public.leave_room(text),
   public.remove_player(text, uuid),
@@ -738,7 +765,7 @@ from public, anon, authenticated;
 -- Signed-in players (anonymous ones included) only.
 grant execute on function
   public.is_room_member(text),
-  public.create_room(text),
+  public.create_room(text, text),
   public.join_room(text, text, boolean),
   public.leave_room(text),
   public.remove_player(text, uuid),

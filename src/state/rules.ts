@@ -1,6 +1,6 @@
 import { isBlankDrawing } from '../lib/drawing';
 import { HOST_GRACE } from '../lib/timers';
-import type { Member } from '../lib/rooms';
+import type { Member, RoomMode } from '../lib/rooms';
 
 // The game's rules, apart from React, the router and the network, so they
 // can be tested on their own (tests/rules.test.ts). The live game (./game) holds the
@@ -53,6 +53,11 @@ export const MIN_PLAYERS = 3;
 // The most a room holds. The server turns away a 13th ('room_full', join_room
 // in supabase/rooms.sql, which has the same number).
 export const MAX_PLAYERS = 12;
+// The fewest and the most a room's game takes, by the room's mode: a party
+// game the two above; a two-player game exactly 2. (supabase/rooms.sql
+// min_players and max_players say the same, and hold the room to them.)
+export const minPlayers = (mode: RoomMode) => (mode === 'two' ? 2 : MIN_PLAYERS);
+export const maxPlayers = (mode: RoomMode) => (mode === 'two' ? 2 : MAX_PLAYERS);
 
 // A blank drawing — an empty canvas handed in, or the clock running out —
 // costs the player who owed it a point, whether they were here or away.
@@ -210,16 +215,22 @@ export function computeSkips(phase: Phase, roster: string[], members: Member[]):
 // 2 or less plays a different game (it waits on a trough nobody fills), so a
 // game can't be started while one is in the room (outdatedPlayers), and a
 // game started by one is refused (./game/channel.ts to-prompts).
-export const PROTOCOL = 3;
+//
+// 4 is two-player games (Two player, below): a phone that knows only 3 or
+// less can be in a two-player room (it can't tell), but its game can't start
+// until it's updated.
+export const PROTOCOL = 4;
 export const ROUND_FLOW = 3;
+export const TWO_PLAYER = 4;
 
-// Who in the room has an app too old for this one's game (ROUND_FLOW), by
-// name: those whose presence has said which version they are, or, said
-// nothing (2.9.0). A player never seen here (away the whole time) isn't
-// known, and doesn't hold the game up.
-export function outdatedPlayers(members: Member[], versions: Map<string, number>): string[] {
+// Who in the room has an app too old for its game (ROUND_FLOW for a party
+// game, TWO_PLAYER for a two-player one), by name: those whose presence has
+// said which version they are, or, said nothing (2.9.0). A player never seen
+// here (away the whole time) isn't known, and doesn't hold the game up.
+export function outdatedPlayers(members: Member[], versions: Map<string, number>, mode: RoomMode = 'party'): string[] {
+  const needs = mode === 'two' ? TWO_PLAYER : ROUND_FLOW;
   return activeMembers(members)
-    .filter((m) => versions.has(m.id) && (versions.get(m.id) ?? 1) < ROUND_FLOW)
+    .filter((m) => versions.has(m.id) && (versions.get(m.id) ?? 1) < needs)
     .map((m) => m.name);
 }
 export type Rules = 1 | 2;
@@ -432,6 +443,36 @@ export function verdictForPigOffTurn(at: Position, attempt: number, round: numbe
   if (at.phase === 'pigoff') return attempt === at.stage ? 'apply' : attempt < at.stage ? 'stale' : 'resync';
   return at.phase === 'gameover' ? 'stale' : 'resync';
 }
+
+// ---- Two player ----
+// A two-player room plays one of the two-player games to the points to win.
+// So far there's one: the Pig Off (above), round after round. Each round is
+// one go of it between the two: a new drawing, shown for a moment, drawn
+// from memory; the closer match takes a point, and a tie gives nobody one.
+// The first to the points to win wins, as soon as they reach them. While it's
+// on, the phase is 'pigoff' and a game message's stage is the round (1, 2, …).
+// A 'duel' message starts one and names its game, so an app that doesn't
+// know the game can say so (./game/channel.ts). Each game takes a `round` of
+// its own, one past the last game's, which every message of it carries: a
+// message the last game sent late (one held back while its phone's
+// connection was down) is then never taken for this one's, and can't end it.
+export type DuelGame = 'pigoff';
+export const asDuelGame = (v: unknown): DuelGame | null => (v === 'pigoff' ? 'pigoff' : null);
+// Rounds a two-player game can run to: one tie after another (two players who
+// have both stopped drawing tie at 0% every round) end it there, with whoever
+// is ahead. Within what a game message can carry (./wire, a Pig Off's attempt).
+export const DUEL_MAX_ROUNDS = 99;
+
+// The winner of a two-player game: the first of `players` to reach the
+// points to win ('' while nobody has).
+export function duelWinner(scores: Record<string, number>, target: number, players: string[]): string {
+  return players.find((n) => (scores[n] ?? 0) >= target) ?? '';
+}
+
+// 'duel': a new two-player game, if its round is past this phone's. The same
+// one again (both players tapped New game together, each starting it) or an
+// older one, sent late, is ignored.
+export const verdictForDuel = (at: Position, round: number): Verdict => (round > at.round ? 'apply' : 'stale');
 
 // 'game-over'.
 export function verdictForGameOver(at: Position, round: number | null): Verdict {
