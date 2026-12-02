@@ -11,6 +11,8 @@ import { TextLink } from './TextLink';
 import { GROUPS, groupOf, type RewardsPath } from '../rewards/catalog';
 import { pushSupported, setNotificationsOn, useNotificationsOn } from '../lib/push';
 import { showWalkthrough } from '../lib/tutorial';
+import { dismissToHome, openOverHome } from '../lib/home';
+import { menuNavFor } from '../state/nav';
 import { font, type Theme } from '../theme/tokens';
 import { useReducedMotion, useTheme, useThemeMode, useThemedStyles } from '../theme/theme';
 import { ANY_WAY_UP, FONT_CAP, useAppFrame, useUi, type Ui } from '../theme/responsive';
@@ -21,7 +23,6 @@ import {
   CONTACT_EMAIL,
   DEVELOPER_URL,
   HELP_URL,
-  MENU_PAGES,
   PLAY_STORE_APP_URL,
   PLAY_STORE_URL,
   PRIVACY_URL,
@@ -54,12 +55,15 @@ const NATIVE = Platform.OS !== 'web';
 // Rewards screen's Themes tab, beside the theme cards.)
 // Rewards opens what the player has won, a group at a time (app/rewards.tsx:
 // Art supplies, Themes), and Your pig (app/pig.tsx), its outfits and bubbles.
-// A row for the page already showing just closes the drawer. One of the
-// app's pages opened from another (MENU_PAGES: Your pig, Rewards, Licenses)
-// takes its place once the drawer has slid away, so Back goes to where the
-// menu was first opened; opened from anywhere else it goes on top at once,
-// and Back returns there (the Lobby included: the player is still in the
-// room). With reduced motion the drawer appears and goes without sliding.
+// Home, first and on every screen but Home itself, goes straight there,
+// however many screens are open over it (in a room, the player stays in it).
+// A row for the page already showing just closes the drawer. Where one of
+// the app's pages (MENU_PAGES: Your pig, Rewards, Licenses) opens depends on
+// where the menu was opened (src/state/nav.ts menuNavFor): on top of Home,
+// the Lobby, Create or Join, so Back returns there; in place of another of
+// them, so Back goes to where the menu was first opened; and from anywhere
+// else, straight over Home, so Back is Home. With reduced motion the drawer
+// appears and goes without sliding.
 // Opening it puts a keyboard away (Join, Create, Your pig's bubble), and it
 // closes if its screen is covered while it's open (a room joined from Join
 // Game opening the Lobby over it).
@@ -164,13 +168,19 @@ function MenuDrawer({ open: visible, onClose }: { open: boolean; onClose: () => 
     pending.current = setTimeout(fn, ms);
   };
 
-  // Replacing the page under the drawer would take the drawer with it, so
-  // that waits for the slide out.
+  // Taking away the page under the drawer (replacing it, or going down to
+  // Home) would take the drawer with it, so that waits for the slide out.
+  const slid = reduced ? 0 : CLOSE_MS;
   const go = (path: MenuPath) => () => {
     onClose();
     if (path === here) return;
-    if (MENU_PAGES.has(pathname)) afterClose(() => router.replace(path), reduced ? 0 : CLOSE_MS);
-    else router.push(path);
+    const how = menuNavFor(pathname);
+    if (how === 'push') return router.push(path);
+    afterClose(() => (how === 'replace' ? router.replace(path) : openOverHome(path)), slid);
+  };
+  const goHome = () => {
+    onClose();
+    afterClose(dismissToHome, slid);
   };
 
   // The walkthrough is a modal too, and iOS won't present one while another is
@@ -180,6 +190,8 @@ function MenuDrawer({ open: visible, onClose }: { open: boolean; onClose: () => 
     afterClose(showWalkthrough, CLOSE_MS + 60);
   };
 
+  // Not on Home itself: a way to the page already showing only confuses.
+  const homeRow: Row | null = pathname === '/' ? null : { icon: 'home', label: 'Home', onPress: goHome, trailing: 'chevron' };
   const support: Row[] = [
     { icon: 'play', label: 'How to play', onPress: howToPlay, trailing: 'chevron' },
     { icon: 'feedback', label: 'Send feedback', onPress: feedback, trailing: 'external' },
@@ -312,27 +324,31 @@ function MenuDrawer({ open: visible, onClose }: { open: boolean; onClose: () => 
 
           <View style={styles.rule} />
 
-          {/* The groups, then the foot across the bottom, under a rule, in the
-              flow (so the FitBox makes room for it rather than the groups
-              running into it): the legal links right over the copyright. */}
+          {/* Home, across the top, then the groups, then the foot across the
+              bottom, under a rule, in the flow (so the FitBox makes room for
+              it rather than the groups running into it): the legal links
+              right over the copyright. */}
           <FitBox style={styles.flex} align="top">
-            {ui.twoPane ? (
-              <View style={[styles.columns, { gap: ui.gap }]}>
-                <View style={[styles.column, { gap: ui.sp(12) }]}>
-                  {section('Support', support)}
+            <View style={{ gap: ui.sp(12) }}>
+              {homeRow ? <MenuRow row={homeRow} ui={ui} theme={theme} styles={styles} /> : null}
+              {ui.twoPane ? (
+                <View style={[styles.columns, { gap: ui.gap }]}>
+                  <View style={[styles.column, { gap: ui.sp(12) }]}>
+                    {section('Support', support)}
+                  </View>
+                  <View style={[styles.column, { gap: ui.sp(12) }]}>
+                    {section('Settings', settings)}
+                    {section('Rewards', rewards)}
+                  </View>
                 </View>
-                <View style={[styles.column, { gap: ui.sp(12) }]}>
+              ) : (
+                <>
+                  {section('Support', support)}
                   {section('Settings', settings)}
                   {section('Rewards', rewards)}
-                </View>
-              </View>
-            ) : (
-              <View style={{ gap: ui.sp(12) }}>
-                {section('Support', support)}
-                {section('Settings', settings)}
-                {section('Rewards', rewards)}
-              </View>
-            )}
+                </>
+              )}
+            </View>
           </FitBox>
           <View style={styles.rule} />
           <View>

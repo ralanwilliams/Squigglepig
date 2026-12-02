@@ -7,6 +7,7 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 const GLYPHS = {
   menu: <Path d="M4 7h16M4 12h16M4 17h16" />,
   close: <Path d="M6 6l12 12M18 6L6 18" />,
+  home: <Path d="M3.5 11.5L12 4.5l8.5 7M6 9.5v10h12v-10M10 19.5v-5.5h4v5.5" />, // a house: back to the home screen
   play: (
     <>
       <Circle cx="12" cy="12" r="9" />

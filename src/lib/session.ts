@@ -9,6 +9,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 const KEY = 'squigglepig.session';
 // A Leave game the server hasn't heard about yet (tapped while offline).
 const LEAVE_KEY = 'squigglepig.pendingLeave';
+// The name the player last went into a room with, for the name box on Create
+// and Join next time. Kept apart from the session, which goes when they leave
+// the room: the name stays.
+const NAME_KEY = 'squigglepig.name';
 
 export type SavedSession = { room: string; username: string };
 
@@ -32,6 +36,22 @@ export async function clearSession() {
   try {
     await AsyncStorage.removeItem(KEY);
   } catch {}
+}
+
+export async function saveName(name: string) {
+  try {
+    await AsyncStorage.setItem(NAME_KEY, name);
+  } catch {}
+}
+
+// The last name, or else the saved session's (a phone that went into its room
+// before the name was kept on its own); '' if there's neither.
+export async function loadName(): Promise<string> {
+  try {
+    const name = await AsyncStorage.getItem(NAME_KEY);
+    if (name) return name;
+  } catch {}
+  return (await loadSession())?.username ?? '';
 }
 
 export async function savePendingLeave(room: string) {

@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdsBack, isRoomScreen, leaveCost, navFor } from '../src/state/nav';
+import { holdsBack, isRoomScreen, leaveCost, menuNavFor, navFor } from '../src/state/nav';
 
 // Bug: Back from the lobby showed "Reconnecting…" (the home screen that had
 // put the lobby over itself never stopped checking), and there was nothing
@@ -77,5 +77,23 @@ describe('Are you sure?', () => {
   test('Back is held on the waiting screen before the phone has caught up', () => {
     assert.ok(holdsBack(true, 'lobby', '/waiting'));
     assert.ok(!holdsBack(false, 'lobby', '/waiting'));
+  });
+});
+
+// Bug: getting home took Back after Back: a page opened from the ☰ menu on the
+// Play Solo list went on top of it, so Back went through the list first. Now
+// the menu's pages open straight over Home from anywhere not worth coming
+// back to, and over the screens that are (Home, the lobby, Create and Join,
+// with what was typed there) as before. (The menu's Home row, and a prize's
+// "See your themes" after a solo game, go straight to or over Home too.)
+describe("where the menu's pages open", () => {
+  test('over Home, the lobby, Create and Join: Back comes back to them', () => {
+    for (const here of ['/', '/lobby', '/create', '/join']) assert.equal(menuNavFor(here), 'push', here);
+  });
+  test("in place of another of the menu's pages: Back goes to where the menu was first opened", () => {
+    for (const here of ['/pig', '/rewards', '/licenses']) assert.equal(menuNavFor(here), 'replace', here);
+  });
+  test('from anywhere else, straight over Home: Back is Home', () => {
+    assert.equal(menuNavFor('/arcade'), 'rehome');
   });
 });

@@ -6,10 +6,10 @@ import { roomsDb, type Db } from './helpers/db';
 // rooms, as the app calls it.
 //
 // Bug: someone trying an expired room was told it was full. A room idle past
-// its 10 minutes is closed for everyone — joining it, coming back to it,
-// starting a game in it, touching it or leaving it doesn't open it again —
-// even before the once-a-minute sweep deletes it; and only players still in
-// a room count towards its 12 places.
+// its window (30 minutes outside a game, 10 in one) is closed for everyone —
+// joining it, coming back to it, starting a game in it, touching it or
+// leaving it doesn't open it again — even before the once-a-minute sweep
+// deletes it; and only players still in a room count towards its 12 places.
 
 let db: Db;
 before(async () => {
@@ -31,9 +31,14 @@ async function room(host: string, others: string[] = []) {
   return { code: made.room as string, ids };
 }
 
-const idle = (code: string, minutes = 11) =>
+// Nobody has done anything in the room for `minutes`: by default, past the
+// lobby's 30 (where room() leaves it).
+const idle = (code: string, minutes = 31) =>
   db.exec(`update public.rooms set last_active_at = now() - make_interval(mins => $2) where code = $1`, [code, minutes]);
 const exists = async (code: string) => !!(await db.one('select 1 as x from public.rooms where code = $1', [code]));
+const isIdle = async (code: string) =>
+  (await db.one<{ idle: boolean }>(`select public.room_is_idle(phase, last_active_at) as idle from public.rooms where code = $1`, [code]))
+    ?.idle;
 
 describe('joining', () => {
   test('a room has up to 12 players; the 13th is told it is full', async () => {
@@ -69,7 +74,7 @@ describe('joining', () => {
   });
 });
 
-describe('an expired room (idle 10 minutes) is closed, for everyone', () => {
+describe('an expired room (a lobby idle 30 minutes) is closed, for everyone', () => {
   test('joining it: there is no such room — not "full", even when it was', async () => {
     const names = Array.from({ length: 11 }, (_, i) => `R${i + 2}`);
     const { code } = await room('R1', names);
@@ -98,8 +103,7 @@ describe('an expired room (idle 10 minutes) is closed, for everyone', () => {
     await idle(code);
     await db.as(ids.Zed);
     await db.rpc('touch_room', [code]);
-    const row = await db.one<{ idle: boolean }>(`select public.room_is_idle(last_active_at) as idle from public.rooms where code = $1`, [code]);
-    assert.equal(row?.idle, true);
+    assert.equal(await isIdle(code), true);
   });
 
   test('starting a game in it: no', async () => {
@@ -107,12 +111,9 @@ describe('an expired room (idle 10 minutes) is closed, for everyone', () => {
     await idle(code);
     await db.as(ids.Fin);
     assert.equal(await db.rpc('start_game', [code]), false);
-    const row = await db.one<{ phase: string; idle: boolean }>(
-      `select phase, public.room_is_idle(last_active_at) as idle from public.rooms where code = $1`,
-      [code]
-    );
+    const row = await db.one<{ phase: string }>(`select phase from public.rooms where code = $1`, [code]);
     assert.equal(row?.phase, 'lobby');
-    assert.equal(row?.idle, true);
+    assert.equal(await isIdle(code), true);
   });
 
   test('someone leaving does not bring it back', async () => {
@@ -120,18 +121,54 @@ describe('an expired room (idle 10 minutes) is closed, for everyone', () => {
     await idle(code);
     await db.as(ids.Jax);
     await db.rpc('leave_room', [code]);
-    const row = await db.one<{ idle: boolean }>(`select public.room_is_idle(last_active_at) as idle from public.rooms where code = $1`, [code]);
-    assert.equal(row?.idle, true);
+    assert.equal(await isIdle(code), true);
   });
 
-  test('a room idle 9 minutes is still open, and a touch keeps it so', async () => {
+  test('a lobby idle 29 minutes is still open, and a touch keeps it so', async () => {
     const { code, ids } = await room('Cal', ['Dee', 'Eli']);
-    await idle(code, 9);
+    await idle(code, 29);
     await db.as(ids.Dee);
     assert.equal((await db.rpc('room_state', [code, false])).status, 'ok');
     await db.rpc('touch_room', [code]);
-    const row = await db.one<{ idle: boolean }>(`select public.room_is_idle(last_active_at) as idle from public.rooms where code = $1`, [code]);
-    assert.equal(row?.idle, false);
+    assert.equal(await isIdle(code), false);
+  });
+});
+
+// A host who sends the invites and then puts their phone down mustn't lose
+// the room before the others get there: outside a game a room waits 30
+// minutes for someone to do something in it. A game in progress, 10.
+describe('how long a room waits with nobody doing anything in it', () => {
+  test('a lobby: someone arriving 25 minutes after the invites still gets in', async () => {
+    const { code } = await room('Gwen', ['Hank']);
+    await idle(code, 25);
+    await db.as(await db.guest());
+    assert.equal((await db.rpc('join_room', [code, 'Iris', false])).status, 'ok');
+  });
+
+  test('a game: 10 minutes, and the notification says so', async () => {
+    const { code, ids } = await room('Jess', ['Kurt', 'Lena']);
+    await db.as(ids.Jess);
+    await db.rpc('set_push_token', ['ExponentPushToken[Jess]']);
+    assert.equal(await db.rpc('start_game', [code]), true);
+    await idle(code, 9);
+    assert.equal((await db.rpc('room_state', [code, false])).status, 'ok', 'open at 9');
+    await idle(code, 11);
+    assert.equal((await db.rpc('room_state', [code, false])).status, 'closed', 'closed at 11');
+    await db.exec('delete from net.posts');
+    await db.as(null);
+    await db.rpc('close_idle_rooms');
+    assert.equal(await exists(code), false);
+    const post = await db.one<{ body: any }>('select body from net.posts');
+    assert.equal(post?.body[0].body, 'The room closed after 10 minutes with nobody doing anything in it.');
+  });
+
+  test('a game started from a lobby that sat quiet for 20 minutes does not close as it begins', async () => {
+    const { code, ids } = await room('Milo', ['Nia', 'Otis']);
+    await idle(code, 20);
+    await db.as(ids.Milo);
+    assert.equal(await db.rpc('start_game', [code]), true);
+    assert.equal((await db.rpc('room_state', [code, false])).status, 'ok');
+    assert.equal(await isIdle(code), false);
   });
 });
 
@@ -152,7 +189,7 @@ describe('the sweep (close_idle_rooms)', () => {
     assert.equal(told?.n, 1);
     // And by notification, replacing the room's last one ("come back", say).
     const post = await db.one<{ body: any }>('select body from net.posts');
-    assert.equal(post?.body[0].body, 'The room closed after 10 minutes with nobody doing anything in it.');
+    assert.equal(post?.body[0].body, 'The room closed after 30 minutes with nobody doing anything in it.');
     assert.equal(post?.body[0].tag, `room-${quiet.code}`);
   });
 
@@ -160,7 +197,7 @@ describe('the sweep (close_idle_rooms)', () => {
     const a = await room('Lu', ['Mo', 'Ned']);
     const b = await room('Oz', ['Pia', 'Quin']);
     await idle(a.code);
-    await db.exec('update public.rooms set last_active_at = now() - interval \'12 minutes\' where code = $1', [b.code]);
+    await idle(b.code, 32);
     // Telling room a's phones fails.
     await db.exec(`
       create or replace function realtime.send(payload jsonb, event text, topic text, private boolean default true)
@@ -404,5 +441,68 @@ describe('leaving and game end', () => {
     assert.deepEqual(st.members.map((m: { name: string }) => m.name).sort(), ['Uma', 'Val', 'Wyn']);
     await db.as(await db.guest());
     assert.equal((await db.rpc('join_room', [code, 'Yul', false])).status, 'ok');
+  });
+});
+
+// A player who came back on another phone or browser found their old seat
+// still in the room, holding their name ("Someone in that room already has
+// that name"), and someone who joined and went off was dragged into every
+// game, the others waiting out the clock on each of their turns. Now the host
+// can take a player out of the lobby; their phone is told why when it next
+// asks, and they can join again.
+describe('the host takes a player out of the lobby', () => {
+  test('they are out, their name is free, and their phone is told why', async () => {
+    const { code, ids } = await room('Pam', ['Quil', 'Rex']);
+    await db.as(ids.Pam);
+    assert.equal(await db.rpc('remove_player', [code, ids.Quil]), true);
+    const st = await db.rpc('room_state', [code, false]);
+    assert.deepEqual(st.members.map((m: { name: string }) => m.name).sort(), ['Pam', 'Rex']);
+    await db.as(ids.Quil);
+    assert.deepEqual(await db.rpc('room_state', [code, false]), { status: 'closed', reason: 'removed' });
+    assert.equal((await db.rpc('join_room', [code, 'Quil', true])).status, 'removed', 'the app reopening into the room');
+    await db.as(await db.guest()); // Quil, on another phone
+    assert.equal((await db.rpc('join_room', [code, 'Quil', false])).status, 'ok');
+  });
+
+  test('they can join again, and are then simply in it', async () => {
+    const { code, ids } = await room('Sid', ['Tess', 'Uri']);
+    await db.as(ids.Sid);
+    await db.rpc('remove_player', [code, ids.Tess]);
+    await db.as(ids.Tess);
+    assert.equal((await db.rpc('join_room', [code, 'Tess', false])).status, 'ok');
+    assert.equal((await db.rpc('room_state', [code, false])).status, 'ok');
+    assert.equal((await db.rpc('join_room', [code, 'Tess', true])).status, 'ok');
+  });
+
+  test('only the host, never themselves, and only in the lobby', async () => {
+    const { code, ids } = await room('Vera', ['Walt', 'Xena', 'Yoel']);
+    await db.as(ids.Walt);
+    assert.equal(await db.rpc('remove_player', [code, ids.Xena]), false, 'not the host');
+    await db.as(ids.Vera);
+    assert.equal(await db.rpc('remove_player', [code, ids.Vera]), false, 'not themselves');
+    assert.equal(await db.rpc('start_game', [code]), true);
+    assert.equal(await db.rpc('remove_player', [code, ids.Yoel]), false, 'not once the game is on');
+    const st = await db.rpc('room_state', [code, false]);
+    assert.equal(st.members.length, 4);
+  });
+
+  test('the host is whoever has been in longest, once the first host has left', async () => {
+    const { code, ids } = await room('Zach', ['Abby', 'Bram']);
+    await db.as(ids.Zach);
+    await db.rpc('leave_room', [code]);
+    await db.as(ids.Abby);
+    assert.equal(await db.rpc('remove_player', [code, ids.Bram]), true);
+  });
+
+  test('once the room has closed, its phone is just told it closed', async () => {
+    const { code, ids } = await room('Cleo', ['Dax', 'Emil']);
+    await db.as(ids.Cleo);
+    await db.rpc('remove_player', [code, ids.Dax]);
+    await idle(code);
+    await db.as(ids.Dax);
+    assert.deepEqual(await db.rpc('room_state', [code, false]), { status: 'closed' });
+    await db.as(null);
+    await db.rpc('close_idle_rooms');
+    assert.equal(await db.one(`select 1 as x from public.removed_players where room = $1`, [code]), undefined, 'gone with it');
   });
 });

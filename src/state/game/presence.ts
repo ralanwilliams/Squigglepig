@@ -11,7 +11,6 @@ import {
   readyNames as readyOf,
 } from '../rules';
 import type { Engine, EngineFns } from './engine';
-import { closedMessage } from './messages';
 
 // ---- Who's here, and who keeps the clock ----
 // The SERVER knows who is in the room (members); the channel's presence says
@@ -149,7 +148,7 @@ export function installPresence(e: Engine) {
     if (!code) return;
     const res = await roomState(code);
     if (code !== roomRef.current) return;
-    if (res.status === 'closed') return e.closeLocally(closedMessage(code, res.reason));
+    if (res.status === 'closed') return e.closeLocally(res.reason);
     if (res.status !== 'ok') return;
     dbPhaseRef.current = res.phase;
     setMembers(res.members);

@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { router } from 'expo-router';
 import { Stage } from '../components/Stage';
 import { Heading } from '../components/Heading';
 import { Hint } from '../components/Hint';
@@ -8,6 +7,7 @@ import { PigButton } from '../components/PigButton';
 import { FolderTabs } from '../components/FolderTabs';
 import { useScreenBackGuard } from '../lib/backGuard';
 import { confirmLeave } from '../lib/confirm';
+import { openOverHome } from '../lib/home';
 import { RewardTile } from '../rewards/RewardTile';
 import { TierPages, type TierCount } from '../rewards/TierPages';
 import { KINDS, homeOf, type Kind, type Reward, type Tier } from '../rewards/catalog';
@@ -32,9 +32,11 @@ import { prizes } from './payout';
 //
 // A won reward of a kind worn one at a time (a theme) can be put to use there
 // and then. A button opens the screen the prize is kept on (catalog.ts
-// homeOf), and a hint says where rewards are found later. An outfit or a
-// speech bubble is put on at Your pig, where it's seen on the pig, so there
-// Dress your pig stands in for Use it. With nothing left to give, it says so.
+// homeOf) straight over Home, in place of this finished game, so Back from it
+// is Home (src/lib/home.ts); a hint says where rewards are found later. An
+// outfit or a speech bubble is put on at Your pig, where it's seen on the pig,
+// so there Dress your pig stands in for Use it. With nothing left to give, it
+// says so.
 
 // The tabs' names: the kinds', short enough for a tab (speech bubbles as Your pig has them).
 const TAB_LABELS: Partial<Record<Kind, string>> = { bubble: 'Bubbles' };
@@ -83,7 +85,7 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
         <>
           <Heading>{taken.label} is in your rewards.</Heading>
           {wearable && !inUse ? <PigButton name="Use it" onPress={use} /> : null}
-          <PigButton name={home.go} onPress={() => router.push(home.path)} />
+          <PigButton name={home.go} onPress={() => openOverHome(home.path)} />
           {again}
           {done}
           <Hint>

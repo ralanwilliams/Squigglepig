@@ -16,11 +16,13 @@ faithful saves both earn points.
    has been in the room longest) picks the points-to-win and taps **Start**; while
    the host is away, anyone in the lobby can. Everyone stays in the room until
    they tap **Leave game**: closing the app only marks them away (and sends them
-   notifications about the room), and the host stays the host. If everyone in a
-   game is away, it pauses until someone's back. If leaving would drop a game
-   under 3 players, it ends for everyone and the room closes. A room closes
-   after 10 minutes with nobody doing anything in it, and nobody new can join
-   once a game has started.
+   notifications about the room), and the host stays the host. In the lobby,
+   the host can take out a player who's away (**Remove**); they can join again
+   with the code. If everyone in a game is away, it pauses until someone's
+   back. If leaving would drop a game under 3 players, it ends for everyone and
+   the room closes. A room closes after 30 minutes with nobody doing anything
+   in it (10 once its game has started), and nobody new can join once a game
+   has started.
 2. **Fill the pot** — everyone drops short, drawable prompts into a shared pool
    until it holds enough to seed every chain of every round. The game auto-starts
    the moment it fills.
