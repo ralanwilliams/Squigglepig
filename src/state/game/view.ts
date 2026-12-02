@@ -1,4 +1,4 @@
-import type { Member } from '../../lib/rooms';
+import type { Member, RoomMode } from '../../lib/rooms';
 import {
   chainOwner,
   effectiveLeader,
@@ -30,6 +30,7 @@ export type ViewInput = {
   skip: Set<string>; // out of this round's rotation
   versions: Map<string, number>; // which scoring rules each phone knows
   leader: string; // this round's leader
+  mode?: RoomMode; // what the room is for (a party game when not said): whose app is too old goes by it
 };
 
 export type View = {
@@ -77,7 +78,7 @@ export function deriveView(v: ViewInput): View {
   const isHost = v.username !== '' && v.username === host;
   const canStart = isHost || (present.includes(v.username) && !present.includes(host));
   // Read with presence, which every version change comes in on (presentIds).
-  const outdated = outdatedPlayers(v.members, v.versions);
+  const outdated = outdatedPlayers(v.members, v.versions, v.mode);
 
   // The round leader judges the reveal, but if they don't have the app open
   // the role falls to the first one here (the longest in) so it never stalls.

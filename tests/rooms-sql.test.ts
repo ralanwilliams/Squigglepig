@@ -17,11 +17,11 @@ before(async () => {
 });
 
 // A room made by `host`, and `others` joined, each as their own guest.
-async function room(host: string, others: string[] = []) {
+async function room(host: string, others: string[] = [], mode?: 'party' | 'two') {
   const ids: Record<string, string> = {};
   ids[host] = await db.guest();
   await db.as(ids[host]);
-  const made = await db.rpc('create_room', [host]);
+  const made = await db.rpc('create_room', mode ? [host, mode] : [host]);
   assert.equal(made.status, 'ok');
   for (const name of others) {
     ids[name] = await db.guest();
@@ -504,5 +504,79 @@ describe('the host takes a player out of the lobby', () => {
     await db.as(null);
     await db.rpc('close_idle_rooms');
     assert.equal(await db.one(`select 1 as x from public.removed_players where room = $1`, [code]), undefined, 'gone with it');
+  });
+});
+
+// Two player: a room made for exactly two, playing a two-player game. Its
+// mode is set when it's made and comes with it to everyone who joins.
+describe('two-player rooms', () => {
+  test('made as one, and everyone in it is told so', async () => {
+    const host = await db.guest();
+    await db.as(host);
+    const made = await db.rpc('create_room', ['Gabe', 'two']);
+    assert.equal(made.mode, 'two');
+    const guest = await db.guest();
+    await db.as(guest);
+    const joined = await db.rpc('join_room', [made.room, 'Hope', false]);
+    assert.equal(joined.mode, 'two');
+    assert.equal((await db.rpc('room_state', [made.room, false])).mode, 'two');
+    assert.equal((await db.rpc('join_room', [made.room, 'Hope', true])).mode, 'two', 'coming back too');
+  });
+
+  test('a third is told it is full', async () => {
+    const { code } = await room('Ines', ['Joel'], 'two');
+    await db.as(await db.guest());
+    assert.equal((await db.rpc('join_room', [code, 'Kira', false])).status, 'room_full');
+  });
+
+  test('two can start its game; a party room still needs three', async () => {
+    const two = await room('Lars', ['Mina'], 'two');
+    await db.as(two.ids.Lars);
+    assert.equal(await db.rpc('start_game', [two.code]), true);
+    const party = await room('Nell', ['Omar']);
+    await db.as(party.ids.Nell);
+    assert.equal(await db.rpc('start_game', [party.code]), false);
+  });
+
+  test('one leaving its game ends it, and the room closes saying why', async () => {
+    const { code, ids } = await room('Pia', ['Quan'], 'two');
+    await db.as(ids.Pia);
+    await db.rpc('start_game', [code]);
+    await db.as(ids.Quan);
+    await db.rpc('leave_room', [code]);
+    assert.equal(await exists(code), false);
+    await db.as(ids.Pia);
+    assert.deepEqual(await db.rpc('room_state', [code, false]), { status: 'closed', reason: 'players' });
+  });
+
+  test("both away mid-game are told it's paused, and it isn't called a Pig Off", async () => {
+    const { code, ids } = await room('Tova', ['Umar'], 'two');
+    for (const n of ['Tova', 'Umar']) {
+      await db.as(ids[n]);
+      await db.rpc('set_push_token', [`ExponentPushToken[${n}]`]);
+    }
+    await db.as(ids.Tova);
+    await db.rpc('start_game', [code]);
+    await db.rpc('save_snapshot', [code, { phase: 'pigoff', stage: 2 }]);
+    for (const n of ['Tova', 'Umar']) {
+      await db.as(ids[n]);
+      await db.rpc('step_away', [code]);
+    }
+    await db.exec(`update public.room_members set away_at = now() - interval '20 seconds' where room = $1`, [code]);
+    await db.exec('delete from net.posts');
+    await db.as(null);
+    await db.rpc('tell_paused_rooms');
+    const msgs = ((await db.pg.query<{ body: any }>('select body from net.posts')).rows ?? [])
+      .flatMap((r) => r.body)
+      .filter((m) => m.tag === `room-${code}`);
+    assert.equal(msgs.length, 2);
+    assert.ok(msgs.every((m) => m.body === "Everyone's away, so the game is paused. Come back to draw!"));
+  });
+
+  test("an app from before two-player rooms makes party rooms, and a mode it doesn't know is a party room too", async () => {
+    await db.as(await db.guest());
+    assert.equal((await db.rpc('create_room', ['Rhea'])).mode, 'party');
+    await db.as(await db.guest());
+    assert.equal((await db.rpc('create_room', ['Seth', 'trio'])).mode, 'party');
   });
 });

@@ -49,7 +49,7 @@ export default function Home() {
         launchChecked = true;
         const s = focused ? await loadSession() : null;
         if (s) {
-          const status = await enterRoom(s.room, s.username, true); // rejoins + syncs into the live round
+          const status = await enterRoom(s.room, s.username, { rejoin: true }); // rejoins + syncs into the live round
           if (status === 'ok') {
             // In the room (its screen is over this one now): this is the home
             // screen to come back to, no walkthrough over it.

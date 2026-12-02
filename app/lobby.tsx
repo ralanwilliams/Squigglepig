@@ -8,7 +8,7 @@ import { LeaveButton } from '../src/components/LeaveButton';
 import { TextLink } from '../src/components/TextLink';
 import { showToast } from '../src/components/Toast';
 import { IMAGES } from '../src/assets/assets';
-import { useGame, MAX_PLAYERS, MIN_PLAYERS } from '../src/state/GameContext';
+import { useGame, maxPlayers, minPlayers } from '../src/state/GameContext';
 import { rosterRows } from '../src/state/game/view';
 import { roomLink } from '../src/lib/links';
 import { useHeldFor } from '../src/lib/useHeldFor';
@@ -66,8 +66,11 @@ const STALLED_MS = 15_000;
 export default function Lobby() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { room, players, away, host, username, canStart, outdated, startGame, askToRemove, status, statusDetail } =
+  const { room, mode, players, away, host, username, canStart, outdated, startGame, askToRemove, status, statusDetail } =
     useGame();
+  // How many the room's game takes: 3 to 12 for a party game, 2 for two player.
+  const fewest = minPlayers(mode);
+  const most = maxPlayers(mode);
   const [target, setTarget] = useState(5);
 
   const bump = (delta: number) => setTarget((t) => Math.min(20, Math.max(1, t + delta)));
@@ -88,7 +91,7 @@ export default function Lobby() {
     Share.share({ message: `Join my Squigglepig game! ${link} (room code ${room})` }).catch(() => {});
   };
 
-  const enough = players.length >= MIN_PLAYERS;
+  const enough = players.length >= fewest;
   const connected = status === 'connected';
   // Only the host takes players out, and only ones who are away (not
   // themselves): the server holds them to the first (rooms.sql remove_player).
@@ -196,7 +199,7 @@ export default function Lobby() {
                 </View>
               </View>
               {!enough ? (
-                <ButtonNote text={`Need ${MIN_PLAYERS}+ players`} />
+                <ButtonNote text={fewest === most ? `Need ${fewest} players` : `Need ${fewest}+ players`} />
               ) : outdated.length ? (
                 // A phone on an older app plays the game another way (GameContext outdated).
                 <ButtonNote text={outdated.length === 1 ? `${outdated[0]} must update the app` : `${outdated.length} players must update`} />
@@ -211,10 +214,13 @@ export default function Lobby() {
           )}
         </View>
 
+        {/* A two-player room says so where the roster starts. */}
         <View style={styles.playersHead}>
-          <Text style={[styles.playersLabel, { fontSize: ui.f(11) }]} maxFontSizeMultiplier={FONT_CAP}>PLAYERS</Text>
-          <Text style={[styles.playersCount, { fontSize: ui.f(11) }]} maxFontSizeMultiplier={FONT_CAP} accessibilityLabel={`${players.length} of ${MAX_PLAYERS}`}>
-            {players.length}/{MAX_PLAYERS}
+          <Text style={[styles.playersLabel, { fontSize: ui.f(11) }]} maxFontSizeMultiplier={FONT_CAP}>
+            {mode === 'two' ? 'TWO PLAYER' : 'PLAYERS'}
+          </Text>
+          <Text style={[styles.playersCount, { fontSize: ui.f(11) }]} maxFontSizeMultiplier={FONT_CAP} accessibilityLabel={`${players.length} of ${most}`}>
+            {players.length}/{most}
           </Text>
         </View>
         <View style={{ gap: ui.sp(2) }}>

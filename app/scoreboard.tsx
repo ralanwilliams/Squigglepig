@@ -11,7 +11,7 @@ import { CelebrationLayer } from '../src/components/Celebration';
 import { PigButton } from '../src/components/PigButton';
 import { SOUNDS } from '../src/assets/assets';
 import { playSound } from '../src/lib/sound';
-import { useGame, MIN_PLAYERS } from '../src/state/GameContext';
+import { useGame, maxPlayers, minPlayers } from '../src/state/GameContext';
 import { font, type Theme } from '../src/theme/tokens';
 import { useThemedStyles } from '../src/theme/theme';
 import { FONT_CAP, useUi } from '../src/theme/responsive';
@@ -36,14 +36,16 @@ const LINEUP_MIN_H = 120;
 export default function Scoreboard() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { players, departed, scores, startGame, target, avatars, pigOff } = useGame();
+  const { mode, players, departed, scores, startGame, target, avatars, pigOff } = useGame();
   const [openedAt] = useState(Date.now);
 
   useEffect(() => {
     playSound(SOUNDS.winner);
   }, []);
 
-  const canStart = players.length >= MIN_PLAYERS;
+  // Enough left for another of the room's game (a party game, or two player).
+  const fewest = minPlayers(mode);
+  const canStart = players.length >= fewest;
 
   // Reaching the target only ends the game (after the round's last chain is
   // scored); the winner is whoever has the most points then — and several
@@ -139,18 +141,25 @@ export default function Scoreboard() {
         )}
       </View>
       <PigButton name="New game" onPress={() => canStart && startGame(target)} />
-      {!canStart && <Heading size="h4">Need at least {MIN_PLAYERS} players for a new game.</Heading>}
+      {!canStart && (
+        <Heading size="h4">
+          {fewest === maxPlayers(mode) ? `Need ${fewest} players for a new game.` : `Need at least ${fewest} players for a new game.`}
+        </Heading>
+      )}
       <PigButton name="Back to lobby" onPress={() => router.replace('/lobby')} silent />
     </>
   );
 
-  // Won in a Pig Off: the screen comes in from under the night the Pig Off
-  // ended in, and the fireworks keep going until everyone's left it. The
-  // winner's own celebration (Your pig) has no say in that, nor after a
-  // shared win: it plays only for a game won outright at the end of the
-  // regular game (Fireworks, Disco: CelebrationLayer), with no fall to black.
-  const pigOffWin = !!pigOff?.winner && winners.includes(pigOff.winner);
-  const celebrate = !pigOff && winners.length === 1 ? avatars[winners[0]]?.celebrate : null;
+  // A party game won in a Pig Off: the screen comes in from under the night
+  // the Pig Off ended in, and the fireworks keep going until everyone's left
+  // it. The winner's own celebration (Your pig) has no say in that, nor after
+  // a shared win: it plays only for a game won outright (Fireworks, Disco:
+  // CelebrationLayer), with no fall to black, and only if they've chosen one.
+  // A two-player game is always won outright, though every round of it is a
+  // go of the Pig Off: its winner gets their own celebration, or none.
+  const duel = mode === 'two';
+  const pigOffWin = !duel && !!pigOff?.winner && winners.includes(pigOff.winner);
+  const celebrate = (duel || !pigOff) && winners.length === 1 ? avatars[winners[0]]?.celebrate : null;
   const overlay = pigOffWin ? (
     <FireworksLayer from={openedAt} bursts={ENCORE_BURSTS} period={ENCORE_PERIOD} night="lift" />
   ) : celebrate ? (

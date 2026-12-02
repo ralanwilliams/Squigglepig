@@ -18,15 +18,18 @@ import { PACK, answerFor } from '../src/arcade/games/memory/pack';
 import { useMyAvatar } from '../src/avatar/avatar';
 import { useGame } from '../src/state/GameContext';
 import { PIG_OFF, pigOffIntro } from '../src/lib/timers';
-import { PIG_OFF_TRIES } from '../src/state/rules';
+import { capital, drawnLine, fireworksFor, introCard, namesOf, roundTitle, verdict, type PigOffWords } from '../src/state/game/pigOffWords';
 import { SPACE } from '../src/lib/drawing';
 import { type Theme } from '../src/theme/tokens';
 import { useThemedStyles } from '../src/theme/theme';
 import { useUi } from '../src/theme/responsive';
 
-// The game ended tied: a Pig Off (src/state/rules.ts). Everyone in the room
-// is here, the tied players and everyone watching, and sees each part as it
-// comes, on the game's clock (stageStart):
+// The game ended tied: a Pig Off (src/state/rules.ts). Or a two-player
+// room's game, every round of which is one go of it: the same screen, the
+// score where the tie was, and the round where the Pig Off's title was, since
+// its players aren't breaking a tie (what it says: src/state/game/pigOffWords.ts).
+// Everyone in the room is here, the tied players and everyone watching, and
+// sees each part as it comes, on the game's clock (stageStart):
 //   1. The announcement: "Pig Off!", the tied players' pigs, and how it goes.
 //      Again after a tie on that too, with just the ones still tied.
 //   2. The drawing, shown to everyone for a moment (as the solo game's).
@@ -35,12 +38,14 @@ import { useUi } from '../src/theme/responsive';
 //      clock handing it in. Everyone else watches their pigs get their ✓.
 //   4. The results (PigOffResults): the rows swap into the order they
 //      finished and the winner bursts out; the winner takes a point. Then the
-//      scoreboard, or another go.
+//      scoreboard, or another go. Fireworks only for a tie-break won
+//      (fireworksFor), never in a two-player game, whose winner is
+//      celebrated on the scoreboard as they chose to be, or not at all.
 // Leave game is always there, as on every game screen.
 export default function PigOffScreen() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { pigOff, stageStart, username, avatars, submitPigOff, resuming, players: inRoom } = useGame();
+  const { pigOff, stageStart, username, avatars, submitPigOff, resuming, players: inRoom, mode, scores, target } = useGame();
   const myAvatar = useMyAvatar();
   const now = useNow(250);
 
@@ -58,38 +63,44 @@ export default function PigOffScreen() {
     submitPigOff(strokes);
   };
 
-  if (!pigOff || !entry) return <Stage focus={<Heading>Pig Off!</Heading>} />;
+  const duel = mode === 'two';
+  if (!pigOff || !entry) return <Stage focus={<Heading>{duel ? roundTitle(0) : 'Pig Off!'}</Heading>} />;
 
   const players = pigOff.players.map((name) => ({
     name,
     avatar: name === username ? (avatars[name] ?? myAvatar) : avatars[name],
     me: name === username,
   }));
-  const names = list(pigOff.players.map((n) => (n === username ? 'you' : n)));
+  const words: PigOffWords = { duel, attempt, players: pigOff.players, me: username, scores, target };
+  const names = namesOf(words);
   const t = now - stageStart;
   const introMs = pigOffIntro(attempt) * 1000;
   const drawFrom = introMs + PIG_OFF.flash * 1000;
   const drawUntil = stageStart + drawFrom + PIG_OFF.draw * 1000;
   const part = pigOff.matches ? 'results' : t < introMs ? 'intro' : t < drawFrom ? 'flash' : 'draw';
 
-  // In the clash title's style (ClashTitle): the words as it leaves them.
-  const title = <ClashWords left="PIG" right="OFF!" size={ui.f(30)} label="Pig Off!" />;
+  // In the clash title's style (ClashTitle): the words as it leaves them. A
+  // two-player game isn't a Pig Off to its players: its header is the round.
+  const title = duel ? (
+    <Heading size="h3" lines={1}>
+      {roundTitle(attempt)}
+    </Heading>
+  ) : (
+    <ClashWords left="PIG" right="OFF!" size={ui.f(30)} label="Pig Off!" />
+  );
 
   if (part === 'intro') {
+    const card = introCard(words);
     return (
       <Stage
         header={title}
         // The first time: PIG and OFF! charge in from either side and butt
-        // heads, then fade to show this (ClashTitle).
-        overlay={attempt === 1 ? <ClashTitle left="PIG" right="OFF!" start={stageStart} /> : null}
+        // heads, then fade to show this (ClashTitle). Not in a two-player game.
+        overlay={attempt === 1 && !duel ? <ClashTitle left="PIG" right="OFF!" start={stageStart} /> : null}
         focus={<PigRoster players={players} />}
         actions={
           <>
-            <NoteCard label={attempt > 1 ? 'Still tied!' : 'It’s a tie!'}>
-              {attempt > 1
-                ? `Once more, just ${names}: a new drawing, the same rules.`
-                : `${capital(names)} each see a drawing for a moment, then draw it from memory. The closest match wins!`}
-            </NoteCard>
+            <NoteCard label={card.label}>{card.body}</NoteCard>
             {/* Not `live`: it changes every second, and a screen reader
                 would read out each one. */}
             <ButtonNote text={`Starts in ${Math.max(1, Math.ceil((introMs - t) / 1000))}`} />
@@ -132,7 +143,7 @@ export default function PigOffScreen() {
         actions={
           <>
             {clock}
-            <Heading lines={2}>{drawn ? 'Drawn! Waiting for the others…' : `${capital(names)} ${pigOff.players.length === 2 ? 'are' : 'are all'} drawing from memory…`}</Heading>
+            <Heading lines={2}>{drawn ? drawnLine(words) : `${capital(names)} ${pigOff.players.length === 2 ? 'are' : 'are all'} drawing from memory…`}</Heading>
             <LeaveButton />
           </>
         }
@@ -148,22 +159,17 @@ export default function PigOffScreen() {
   // again (state/game/pigOff.ts pigOffNext). With one left, they win; once the tries
   // run out, they share it.
   const still = pigOff.players.filter((n) => (matches[n] ?? 0) === top && inRoom.includes(n));
-  const verdict = pigOff.winner
-    ? `${pigOff.winner === username ? 'You win' : `${pigOff.winner} wins`} the Pig Off! +1 point`
-    : still.length === 1
-      ? `${still[0] === username ? 'You win' : `${still[0]} wins`}: the others have left.`
-      : attempt >= PIG_OFF_TRIES || still.length === 0
-        ? `Still tied at ${top}%! ${capital(list(still.length ? still : pigOff.players))} share the win.`
-        : `Still tied at ${top}%! ${capital(list(still))} go again…`;
+  const fireworks = fireworksFor(words, pigOff.winner);
   return (
     <Stage
       header={title}
-      // A winner: as the crown goes on, fireworks over the whole screen, their
-      // light on the winner's pig in the results (PigOffResults). 3 s in, the
-      // screen fades slowly to an iridescent black and stays there, the
-      // fireworks rolling on, until the scoreboard fades in from under the
-      // same night at the same rate, the fireworks still going.
-      overlay={<FireworksLayer from={stageStart + PIG_OFF_FIREWORKS_AT} on={!!pigOff.winner} encore night="fall" nightDelay={3000} />}
+      // A tie-break won: as the crown goes on, fireworks over the whole
+      // screen, their light on the winner's pig in the results
+      // (PigOffResults). 3 s in, the screen fades slowly to an iridescent
+      // black and stays there, the fireworks rolling on, until the scoreboard
+      // fades in from under the same night at the same rate, the fireworks
+      // still going. Never in a two-player game (fireworksFor).
+      overlay={<FireworksLayer from={stageStart + PIG_OFF_FIREWORKS_AT} on={fireworks} encore night="fall" nightDelay={3000} />}
       focus={
         <View style={[styles.fill, { gap: ui.sp(6) }]}>
           <Heading size="h4" lines={1}>
@@ -181,12 +187,13 @@ export default function PigOffScreen() {
             matches={matches}
             drawings={pigOff.drawings}
             winner={pigOff.winner}
+            fireworks={fireworks}
             avatars={{ ...avatars, [username]: avatars[username] ?? myAvatar }}
             me={username}
             start={stageStart}
           />
           <Heading size="h4" lines={2}>
-            {showing ? verdict : ' '}
+            {showing ? verdict(words, pigOff.winner, top, still) : ' '}
           </Heading>
           <LeaveButton />
         </>
@@ -253,10 +260,6 @@ function useNow(ms: number) {
   }, [ms]);
   return now;
 }
-
-const list = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 const makeStyles = (_t: Theme) =>
   StyleSheet.create({

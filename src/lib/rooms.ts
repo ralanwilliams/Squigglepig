@@ -23,11 +23,18 @@ export type Member = {
 
 export type RoomPhase = 'lobby' | 'playing';
 
+// What a room is for, chosen by whoever creates it (app/create.tsx) and kept
+// by the server (rooms.mode): a party game (3 to 12 players) or a two-player
+// game (exactly 2). A room keeps its mode for good; joining takes it from the
+// room. (src/state/rules.ts has the rules that go with each.)
+export type RoomMode = 'party' | 'two';
+export const asRoomMode = (v: unknown): RoomMode => (v === 'two' ? 'two' : 'party');
+
 // How going into a room went. 'removed': coming back to a room (rejoin) that
 // is still open, but whose host took this player out of its lobby
 // (removePlayerOnServer); they can join it again.
 export type Entry =
-  | { status: 'ok'; room: string; name: string; userId: string }
+  | { status: 'ok'; room: string; name: string; userId: string; mode: RoomMode }
   | { status: 'not_found' | 'in_progress' | 'room_full' | 'name_taken' | 'bad_name' | 'removed' | 'offline' };
 
 // Why a room closed, or this phone isn't in it any more: nobody did anything
@@ -37,7 +44,7 @@ export type Entry =
 export type ClosedReason = 'idle' | 'players' | 'removed';
 
 export type RoomState =
-  | { status: 'ok'; phase: RoomPhase; members: Member[]; snapshot: any }
+  | { status: 'ok'; phase: RoomPhase; mode: RoomMode; members: Member[]; snapshot: any }
   | { status: 'closed'; reason: ClosedReason }
   | { status: 'offline' };
 
@@ -103,11 +110,11 @@ const entry = (res: { data: any; userId: string } | null): Entry =>
   !res
     ? { status: 'offline' }
     : res.data?.status === 'ok'
-      ? { status: 'ok', room: res.data.room, name: res.data.name, userId: res.userId }
+      ? { status: 'ok', room: res.data.room, name: res.data.name, userId: res.userId, mode: asRoomMode(res.data.mode) }
       : { status: res.data?.status ?? 'offline' };
 
-export async function createRoom(name: string): Promise<Entry> {
-  return entry(await call('create_room', { p_name: name }, WAITED_ON));
+export async function createRoom(name: string, mode: RoomMode = 'party'): Promise<Entry> {
+  return entry(await call('create_room', { p_name: name, p_mode: mode }, WAITED_ON));
 }
 
 // Join a room, or come back to one you're already in. With `rejoin`, only
@@ -139,6 +146,7 @@ export async function roomState(code: string, withSnapshot = false): Promise<Roo
   return {
     status: 'ok',
     phase: res.data.phase === 'playing' ? 'playing' : 'lobby',
+    mode: asRoomMode(res.data.mode),
     members: (res.data.members ?? []).map((m: any) => ({
       id: String(m.id),
       name: String(m.name),

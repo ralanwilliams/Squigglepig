@@ -31,6 +31,10 @@ const SWAP_AT = 3100;
 const SWAP_MS = 700; // the rows trading places
 const CROWN_AT = 3900; // the winner bursts out (or the tie shakes)
 const POP_MS = 500;
+// How much bigger the winner's row bursts out, and the most it reaches on the
+// way, as its easing (`back`) overshoots by up to 10%.
+const BURST = 1.06;
+const BURST_MAX = 1 + (BURST - 1) * 1.1;
 export const PIG_OFF_SHOW_MS = CROWN_AT + POP_MS;
 // The fireworks for a winner start with the crown (the screen draws them over
 // everything: FireworksLayer in app/pigoff.tsx; their light falls on the
@@ -49,6 +53,7 @@ export function PigOffResults({
   matches,
   drawings,
   winner,
+  fireworks = !!winner,
   avatars,
   me,
   start,
@@ -57,6 +62,9 @@ export function PigOffResults({
   matches: Record<string, number>;
   drawings: Record<string, string[]>;
   winner: string;
+  // Whether the screen's fireworks go off over a winner, lighting their pig
+  // here: for a game won, not a two-player game's every round.
+  fireworks?: boolean;
   avatars: Record<string, Avatar>;
   me: string;
   start: number;
@@ -94,22 +102,32 @@ export function PigOffResults({
   // where the pig is across the screen (0..1). The row's pig sits just past
   // its rank: in the rail on the right with two panes, near the left edge in
   // one column.
-  const fw = useFireworksClock(start + PIG_OFF_FIREWORKS_AT, fireworksEnd(), !!winner && !reduced);
+  const fw = useFireworksClock(start + PIG_OFF_FIREWORKS_AT, fireworksEnd(), !!winner && fireworks && !reduced);
   const lights = fw >= 0 ? fireworkLights(fw) : [];
   const pigInRow = ui.sp(10) + ui.sp(28) + ui.sp(10) + pigW / 2; // padding, rank, gap, half the pig
   const lightAt = ((ui.twoPane ? ui.insets.left + ui.w - ui.pad - ui.railW : ui.insets.left + ui.pad) + pigInRow) / (ui.w + ui.insets.left + ui.insets.right);
 
+  // Room above and below the rows for the winner's to grow into (BURST, at
+  // its overshoot), so the pane's edges never cut its top or bottom off.
+  const room = Math.ceil((rowH * (BURST_MAX - 1)) / 2);
+
   return (
-    <View style={{ height: players.length * (rowH + gap) - gap }} accessible accessibilityLabel={summary(ranked, matches, winner)}>
+    <View style={{ height: players.length * (rowH + gap) - gap + room * 2 }} accessible accessibilityLabel={summary(ranked, matches, winner)}>
       {players.map((name, i) => {
         const finished = ranked.indexOf(name);
         const isWinner = name === winner && t >= CROWN_AT;
         const isTied = tied.includes(name) && t >= CROWN_AT;
         const dropped = along(t, i * DROP_GAP, DROP_MS);
-        const y = (i + (finished - i) * swapped) * (rowH + gap) - (1 - dropped) * ui.sp(24);
-        // The winner bursts out bigger; a tied row shakes.
-        const scale = isWinner ? 1 + 0.06 * burst : 1;
-        const shake = isTied ? Math.sin(((t - CROWN_AT) / 60) * Math.PI) * ui.sp(5) * (1 - along(t, CROWN_AT, POP_MS * 1.6, (p) => p)) : 0;
+        const y = room + (i + (finished - i) * swapped) * (rowH + gap) - (1 - dropped) * ui.sp(24);
+        // The winner bursts out bigger; a tied row shakes. Both stay inside
+        // the pane, which cuts off whatever goes past its edges (FitBox): the
+        // winner's row narrows as it grows, by just enough that on screen
+        // it's as wide as the others, only taller and bigger inside; a tied
+        // row narrows by as far as it shakes.
+        const scale = isWinner ? 1 + (BURST - 1) * burst : 1;
+        const narrow = `${((1 - 1 / scale) / 2) * 100}%` as const;
+        const sway = isTied ? ui.sp(5) * (1 - along(t, CROWN_AT, POP_MS * 1.6, (p) => p)) : 0;
+        const shake = isTied ? Math.sin(((t - CROWN_AT) / 60) * Math.PI) * sway : 0;
         const pct = Math.round((matches[name] ?? 0) * counted);
         return (
           <View
@@ -120,6 +138,8 @@ export function PigOffResults({
               {
                 height: rowH,
                 top: 0,
+                left: isWinner ? narrow : sway,
+                right: isWinner ? narrow : sway,
                 gap: ui.sp(10),
                 paddingHorizontal: ui.sp(10),
                 borderRadius: ui.sp(12),

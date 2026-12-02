@@ -2,10 +2,10 @@ import type { Dispatch, SetStateAction } from 'react';
 import { AppState } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { Avatar } from '../../avatar/avatar';
-import type { ClosedReason, Member, RoomPhase } from '../../lib/rooms';
+import type { ClosedReason, Member, RoomMode, RoomPhase } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Presence, Prev, Rules } from '../rules';
 import type { GameState, PigOff } from '../wire';
-import type { ConnStatus, EntryStatus, Handed, Turn } from './types';
+import type { ConnStatus, EnterHow, EntryStatus, Handed, Turn } from './types';
 
 /**
  * The live game on this phone, as one object shared by the modules in this
@@ -50,6 +50,9 @@ function createRefs(path: string, avatar: Avatar) {
     versionsRef: ref(new Map<string, number>()),
     // The server's phase for the room: 'playing' from Start until the game ends.
     dbPhaseRef: ref<RoomPhase>('lobby'),
+    // What the room is for (a party game, or two players), as the server says:
+    // set as the phone gets into the room, and for good.
+    modeRef: ref<RoomMode>('party'),
     // Everything sent goes out in order (outbox.ts).
     outboxRef: ref<{ channel: RealtimeChannel; event: string; payload: unknown }[]>([]),
     sendingRef: ref(false),
@@ -97,9 +100,10 @@ function createRefs(path: string, avatar: Avatar) {
     leaderRef: ref(''),
     roundRef: ref(0),
     advancedForRef: ref(-1), // highest stage we've already emitted an advance for
-    // When this phone last started a game (a second start right after is the
-    // same tap twice, from two phones: to-prompts).
-    promptsAtRef: ref(0),
+    // When this phone last started a party game (a second start right after is
+    // the same tap twice, from two phones: channel.ts to-prompts; a
+    // two-player game tells them apart by round: ../rules verdictForDuel).
+    gameStartedAtRef: ref(0),
     // Once per tap: a second tap while the first is still on its way does
     // nothing (startGame, devTieWith).
     startingRef: ref(false),
@@ -179,6 +183,7 @@ export type Setters = {
   setResuming: Setter<boolean>;
   setRules: Setter<Rules>;
   setDockedAt: Setter<Record<string, string>>;
+  setRoomMode: Setter<RoomMode>;
 };
 
 // The whole game as this phone has it (sync.ts buildState): what the keeper
@@ -265,6 +270,7 @@ export type EngineFns = {
   // rounds.ts
   endGame: (round: number) => void;
   finishRound: () => void;
+  beginNewGame: (target: number) => void;
   onToPrompts: (t: number, playedTo: Rules, roster: string[]) => void;
   onRound: (r: number, roster: string[], lead: string) => void;
   onGameOver: () => void;
@@ -292,11 +298,16 @@ export type EngineFns = {
   pigOffTimeUp: () => void;
   submitPigOff: (strokes: string[]) => void;
   devTieWith: ((name: string) => Promise<void>) | undefined;
+  // duel.ts
+  inDuel: () => boolean;
+  sendDuel: (target: number) => void;
+  onDuel: (target: number, players: string[], round: number) => void;
+  duelNext: () => void;
   // channel.ts
   openChannel: (code: string, userId: string) => void;
   ensureChannel: () => void;
   // room.ts
-  enterRoom: (roomCode: string | null, name: string, rejoin?: boolean) => Promise<EntryStatus>;
+  enterRoom: (roomCode: string | null, name: string, how?: EnterHow) => Promise<EntryStatus>;
   resetLocal: () => void;
   leaveRoom: () => void;
   askToLeave: () => void;

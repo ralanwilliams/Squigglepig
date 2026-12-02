@@ -1,6 +1,6 @@
 import { endGameOnServer, nudge, startGameOnServer } from '../../lib/rooms';
 import { showToast } from '../../components/Toast';
-import { MIN_PLAYERS, PROTOCOL, gameRules, outdatedPlayers, tiedLeaders, type Cell, type Rules } from '../rules';
+import { MIN_PLAYERS, PROTOCOL, gameRules, minPlayers, outdatedPlayers, tiedLeaders, type Cell, type Rules } from '../rules';
 import type { Engine, EngineFns } from './engine';
 
 // ---- Games and rounds (the keeper emits, everyone reacts) ----
@@ -23,6 +23,7 @@ export function installRounds(e: Engine) {
     membersRef,
     versionsRef,
     startingRef,
+    modeRef,
     setTarget,
     setRules,
     setScores,
@@ -69,13 +70,11 @@ export function installRounds(e: Engine) {
   };
 
   // ---- Broadcast handlers (fire on every client, including the sender) ----
-  // A new game: scores and all start over, and round 0 starts at once, with
-  // the room's players as its roster (every phone has the same list).
-  const onToPrompts = (t: number, playedTo: Rules, roster: string[]) => {
-    targetRef.current = t;
-    setTarget(t);
-    rulesRef.current = playedTo;
-    setRules(playedTo);
+  // Any new game, party or two-player (./duel.ts): the last one's scores,
+  // chains, Pig Off and players are forgotten, to the points to win `target`.
+  const beginNewGame = (target: number) => {
+    targetRef.current = target;
+    setTarget(target);
     e.forgetDocks();
     scoresRef.current = {};
     setScores({});
@@ -89,6 +88,14 @@ export function installRounds(e: Engine) {
     dbPhaseRef.current = 'playing';
     // A new game is the whole state: anyone who was still catching up is caught up.
     if (!syncedRef.current) e.markSynced();
+  };
+
+  // A new party game: round 0 starts at once, with the room's players as its
+  // roster (every phone has the same list).
+  const onToPrompts = (t: number, playedTo: Rules, roster: string[]) => {
+    beginNewGame(t);
+    rulesRef.current = playedTo;
+    setRules(playedTo);
     onRound(0, roster, roster[0] ?? '');
   };
 
@@ -124,12 +131,15 @@ export function installRounds(e: Engine) {
   };
 
   // ---- Public actions ----
-  // Once per tap: a second tap while the first is still on its way does
-  // nothing (two players tapping New game together is onToPrompts' to sort).
+  // Start the room's game, to the points to win `t`: a party game, or in a
+  // two-player room its game (./duel.ts). Once per tap: a second tap while the
+  // first is still on its way does nothing (two players tapping New game
+  // together is for the start messages to sort: ./channel.ts).
   const startGame = async (t: number) => {
     const code = roomRef.current;
-    if (!code || startingRef.current || e.orderedNames().length < MIN_PLAYERS) return;
-    const old = outdatedPlayers(membersRef.current, versionsRef.current);
+    const mode = modeRef.current;
+    if (!code || startingRef.current || e.orderedNames().length < minPlayers(mode)) return;
+    const old = outdatedPlayers(membersRef.current, versionsRef.current, mode);
     if (old.length) {
       showToast(`${old.join(', ')} ${old.length === 1 ? 'needs' : 'need'} to update Squigglepig first.`, 4000);
       return;
@@ -143,10 +153,20 @@ export function installRounds(e: Engine) {
       }
       if (code !== roomRef.current) return;
       dbPhaseRef.current = 'playing';
-      // The scoring rules every phone in the game knows (../rules gameRules).
-      const rules = gameRules(membersRef.current, versionsRef.current);
-      e.send('to-prompts', { target: Math.max(1, t), rules, roster: e.orderedNames(), v: PROTOCOL });
-      nudge(code, 'start', e.awayIds());
+      const target = Math.max(1, t);
+      if (mode === 'two') {
+        e.sendDuel(target);
+      } else {
+        // The scoring rules every phone in the game knows (../rules gameRules).
+        const rules = gameRules(membersRef.current, versionsRef.current);
+        e.send('to-prompts', { target, rules, roster: e.orderedNames(), v: PROTOCOL });
+      }
+      // Anyone away is told it's started, to come back and write their
+      // prompt. Not in a two-player game, which has no prompts: there the
+      // keeper tells them it's their turn to draw a moment later
+      // (./pigOff.ts startPigOff), which a 'start' first would hold back (a
+      // player is sent one notification every 5 seconds at most).
+      if (mode !== 'two') nudge(code, 'start', e.awayIds());
     } finally {
       startingRef.current = false;
     }
@@ -155,6 +175,7 @@ export function installRounds(e: Engine) {
   Object.assign(e, {
     endGame,
     finishRound,
+    beginNewGame,
     onToPrompts,
     onRound,
     onGameOver,
