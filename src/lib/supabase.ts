@@ -1,7 +1,8 @@
 import 'react-native-url-polyfill/auto';
 import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createClient } from '@supabase/supabase-js';
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js';
+import { REQUEST_TIMEOUT_MS, abortAfter } from './timeout';
 
 // Configure these in a .env file at the project root (see .env.example):
 //   EXPO_PUBLIC_SUPABASE_URL=...   (Settings -> Data API -> Project URL)
@@ -24,6 +25,19 @@ if (!supabaseReady) {
   );
 }
 
+// Signing in (a new guest, or renewing the saved one's sign-in) gives up after
+// REQUEST_TIMEOUT_MS without an answer, which supabase-js treats like a lost
+// connection. Without a limit, a request on a connection that died without
+// saying so could wait for many minutes (./timeout.ts), and every sign-in
+// after it would wait on it too (signIn: one at a time). Every other request
+// goes through as it is: ./rooms.ts sets its own limits.
+const fetchWithLimit: typeof fetch = (input, init) => {
+  const address = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if (!address.includes('/auth/v1/') || init?.signal) return fetch(input, init);
+  const limit = abortAfter(REQUEST_TIMEOUT_MS);
+  return fetch(input, { ...init, signal: limit.signal }).finally(limit.clear);
+};
+
 // Placeholder values keep the app from crashing on boot before credentials are set;
 // realtime simply will not connect until real values are provided.
 //
@@ -34,6 +48,7 @@ export const supabase = createClient(
   supabaseReady ? key : 'placeholder-key',
   {
     auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+    global: { fetch: fetchWithLimit },
     realtime: { params: { eventsPerSecond: 20 } },
   }
 );
@@ -59,8 +74,13 @@ let signingIn: Promise<string | null> | null = null;
 export async function signIn(fresh = false): Promise<string | null> {
   if (!supabaseReady) return null;
   if (!fresh) {
-    const id = await currentUserId();
-    if (id) return id;
+    const saved = await savedGuest();
+    if (saved.id) return saved.id;
+    // A guest is saved on this phone, but renewing its sign-in couldn't get
+    // through to the server: that's offline, not a reason for a new guest. A
+    // new one would replace it for good, and the room it's in would go with
+    // it (the new guest isn't in it).
+    if (saved.unreachable) return null;
   }
   // One new guest at a time: calls that arrive meanwhile wait for it.
   if (!signingIn) {
@@ -84,10 +104,20 @@ export async function signIn(fresh = false): Promise<string | null> {
 // The guest already signed in on this phone, without signing anyone in.
 export async function currentUserId(): Promise<string | null> {
   if (!supabaseReady) return null;
+  return (await savedGuest()).id;
+}
+
+// The guest saved on this phone, if its sign-in is good (getSession renews
+// one that has run out). `unreachable` when renewing it couldn't get through
+// to the server (no signal, the time limit, the server too busy to answer):
+// the guest is still saved, and good again once the phone can reach the
+// server. (A renewal the server turned down drops the guest: then there's
+// none, and signIn makes a new one.)
+async function savedGuest(): Promise<{ id: string | null; unreachable: boolean }> {
   try {
-    const { data } = await supabase.auth.getSession();
-    return data.session?.user.id ?? null;
+    const { data, error } = await supabase.auth.getSession();
+    return { id: data.session?.user.id ?? null, unreachable: isAuthRetryableFetchError(error) };
   } catch {
-    return null;
+    return { id: null, unreachable: false };
   }
 }

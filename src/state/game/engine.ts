@@ -2,7 +2,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import { AppState } from 'react-native';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import type { Avatar } from '../../avatar/avatar';
-import type { Member, RoomPhase } from '../../lib/rooms';
+import type { ClosedReason, Member, RoomPhase } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Presence, Prev, Rules } from '../rules';
 import type { GameState, PigOff } from '../wire';
 import type { ConnStatus, EntryStatus, Handed, Turn } from './types';
@@ -300,7 +300,9 @@ export type EngineFns = {
   resetLocal: () => void;
   leaveRoom: () => void;
   askToLeave: () => void;
-  closeLocally: (message: string) => void;
+  askToSwitch: (roomCode: string | null, then: () => void) => void;
+  askToRemove: (name: string) => void;
+  closeLocally: (reason: ClosedReason) => void;
 };
 
 export type Engine = ReturnType<typeof createRefs> & Setters & EngineFns;

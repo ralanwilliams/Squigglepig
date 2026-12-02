@@ -5,10 +5,13 @@ import { Logo } from '../src/components/Logo';
 import { PigButton } from '../src/components/PigButton';
 import { ButtonNote } from '../src/components/ButtonNote';
 import { LeaveButton } from '../src/components/LeaveButton';
+import { TextLink } from '../src/components/TextLink';
 import { showToast } from '../src/components/Toast';
 import { IMAGES } from '../src/assets/assets';
 import { useGame, MAX_PLAYERS, MIN_PLAYERS } from '../src/state/GameContext';
+import { rosterRows } from '../src/state/game/view';
 import { roomLink } from '../src/lib/links';
+import { useHeldFor } from '../src/lib/useHeldFor';
 import { font, type Theme } from '../src/theme/tokens';
 import { useThemedStyles } from '../src/theme/theme';
 import { FONT_CAP, useUi } from '../src/theme/responsive';
@@ -42,10 +45,17 @@ const COPY_LINK =
   Platform.OS === 'web' &&
   !(typeof navigator.share === 'function' && window.matchMedia('(pointer: coarse)').matches);
 
+// How long the connection may take to come up before the band says what
+// might help.
+const STALLED_MS = 15_000;
+
 // Lobby: the pig fills the left of the stage; on the right a single card groups
 // everything the host touches — room code, the points-to-win stepper, Start, and
 // the roster: everyone in the room, oldest first. A player without the app open
 // is dimmed and tagged AWAY (they're still in, until they tap Leave game). The
+// host can take a player who's away out of the room (Remove: someone who
+// joined and went off, or the seat a player left behind on another phone or
+// browser, which holds their name); they can join again with the code. The
 // host is the longest-in player, and stays host while they're away (their
 // HOST tag goes quiet like an AWAY one); meanwhile anyone here can start the
 // game. Nothing scrolls: the roster shows as many rows as the pane has room
@@ -56,7 +66,8 @@ const COPY_LINK =
 export default function Lobby() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { room, players, away, host, username, canStart, outdated, startGame, status, statusDetail } = useGame();
+  const { room, players, away, host, username, canStart, outdated, startGame, askToRemove, status, statusDetail } =
+    useGame();
   const [target, setTarget] = useState(5);
 
   const bump = (delta: number) => setTarget((t) => Math.min(20, Math.max(1, t + delta)));
@@ -79,30 +90,41 @@ export default function Lobby() {
 
   const enough = players.length >= MIN_PLAYERS;
   const connected = status === 'connected';
+  // Only the host takes players out, and only ones who are away (not
+  // themselves): the server holds them to the first (rooms.sql remove_player).
+  const isHost = username !== '' && username === host;
+  const canRemove = (p: string) => isHost && p !== username && away.includes(p);
 
   // The band says something only when this phone's connection is the problem:
   // who's in and who's away is in the roster. It's one short line (shrunk to
   // fit if it must be) inside the band's fixed height, so the screen under it
   // never moves as it comes and goes. A lost connection comes back by itself
   // (the channel rejoins), so it says so; what went wrong goes to the log,
-  // not the screen.
-  const banner =
-    status === 'connecting'
-      ? 'Connecting to server…'
-      : status === 'error'
-        ? '⚠ Connection lost. Reconnecting…'
-        : null;
+  // not the screen. One that still isn't up after STALLED_MS is most often a
+  // network that won't carry the room's live connection (some office, school
+  // and hotel Wi-Fi), which the other kind of network gets round, so then it
+  // says that.
+  const stalled = useHeldFor(!connected, STALLED_MS);
+  const banner = connected
+    ? null
+    : stalled
+      ? '⚠ Still connecting. Try switching Wi-Fi or mobile data.'
+      : status === 'connecting'
+        ? 'Connecting to server…'
+        : '⚠ Connection lost. Reconnecting…';
   useEffect(() => {
     if (status === 'error') console.warn('[lobby] connection lost:', statusDetail || 'unknown');
   }, [status, statusDetail]);
 
   // Roster rows the pane can hold at full size beneath the card's fixed chrome.
   // The rest collapse to "+N more", which counts the away ones among them,
-  // since their AWAY tags aren't on screen.
+  // since their AWAY tags aren't on screen. The host's own row and the players
+  // who are away get the rows first (rosterRows), so every Remove the host
+  // could need is on screen, as far as there's room.
   const visible = Math.max(4, Math.floor((ui.paneH - ui.sp(300)) / ui.sp(34)));
-  const shown = players.slice(0, visible);
-  const hidden = Math.max(0, players.length - visible);
-  const hiddenAway = players.slice(visible).filter((p) => away.includes(p)).length;
+  const shown = rosterRows(players, visible, isHost ? [username, ...away] : []);
+  const hidden = players.length - shown.length;
+  const hiddenAway = away.filter((p) => !shown.includes(p)).length;
 
   const header = banner && (
     <Text
@@ -235,6 +257,9 @@ export default function Lobby() {
                 >
                   AWAY
                 </Text>
+              ) : null}
+              {canRemove(p) ? (
+                <TextLink label="Remove" spoken={`Remove ${p}`} onPress={() => askToRemove(p)} size={12} dense />
               ) : null}
             </View>
           ))}

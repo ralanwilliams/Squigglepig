@@ -42,7 +42,6 @@ import {
 } from '../wire';
 import { REOPEN_MS } from './constants';
 import type { Engine, EngineFns } from './engine';
-import { closedMessage } from './messages';
 
 // Dev builds only: messages between the test tools (src/dev) on the room's
 // phones, e.g. the host telling every autopilot phone which scenario it's
@@ -224,7 +223,7 @@ export function installChannel(e: Engine) {
     if (DEV) on('dev', (p) => devListeners.forEach((listener) => listener(p)));
     // From the server: the room's list changed, or the room closed.
     on('members', () => e.refreshMembers());
-    on('room-closed', (p) => e.closeLocally(closedMessage(code, asClosedReason(p.reason))));
+    on('room-closed', (p) => e.closeLocally(asClosedReason(p.reason)));
     channel.on('presence', { event: 'sync' }, () => {
       try {
         const state = channel.presenceState() as Record<string, any[]>;

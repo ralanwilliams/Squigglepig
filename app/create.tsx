@@ -1,14 +1,17 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { Stage } from '../src/components/Stage';
 import { Logo } from '../src/components/Logo';
 import { PigButton } from '../src/components/PigButton';
 import { PigInput } from '../src/components/PigInput';
-import { showToast } from '../src/components/Toast';
 import { IMAGES } from '../src/assets/assets';
-import { NAME_MAX, entryMessage, useGame } from '../src/state/GameContext';
+import { NAME_MAX } from '../src/state/GameContext';
+import { useRoomEntry } from '../src/state/useRoomEntry';
+import { useLastName } from '../src/lib/useLastName';
 
 // Create a new game (was pages/CreateGame.js). The server makes the room and
-// its code (supabase/rooms.sql), so no two rooms ever share one.
+// its code (supabase/rooms.sql), so no two rooms ever share one. The name box
+// starts with the name last played under (src/lib/useLastName.ts), and going
+// in is Join's way too (src/state/useRoomEntry.ts).
 
 // Secret switches typed as the username: an exact phrase (case and outer
 // spaces ignored) runs its action instead of becoming the name, and the field
@@ -17,9 +20,8 @@ import { NAME_MAX, entryMessage, useGame } from '../src/state/GameContext';
 const SWITCHES: Record<string, () => void> = {};
 
 export default function Create() {
-  const { enterRoom } = useGame();
-  const [name, setName] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [name, setName] = useLastName();
+  const { busy, enter } = useRoomEntry(3500);
 
   const onChangeName = (text: string) => {
     const action = SWITCHES[text.trim().toLowerCase()];
@@ -31,14 +33,6 @@ export default function Create() {
     action();
   };
 
-  const create = async () => {
-    if (busy) return;
-    setBusy(true);
-    const status = await enterRoom(null, name);
-    setBusy(false);
-    if (status !== 'ok') showToast(entryMessage(status), 3500);
-  };
-
   return (
     <Stage
       menu
@@ -46,7 +40,7 @@ export default function Create() {
       actions={
         <>
           <PigInput placeholder="Player Name" value={name} onChangeText={onChangeName} maxLength={NAME_MAX} />
-          <PigButton name={busy ? 'Creating…' : 'Create'} onPress={create} />
+          <PigButton name={busy ? 'Creating…' : 'Create'} onPress={() => enter(null, name)} />
         </>
       }
     />

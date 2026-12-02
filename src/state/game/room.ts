@@ -1,14 +1,38 @@
 import { supabase, supabaseReady } from '../../lib/supabase';
-import { createRoom, joinRoom, leaveRoomOnServer, roomState } from '../../lib/rooms';
-import { clearSession, saveSession, savePendingLeave, takePendingLeave } from '../../lib/session';
+import {
+  createRoom,
+  joinRoom,
+  leaveRoomOnServer,
+  removePlayerOnServer,
+  roomState,
+  type ClosedReason,
+} from '../../lib/rooms';
+import { clearSession, saveName, saveSession, savePendingLeave, takePendingLeave } from '../../lib/session';
 import { clearRoomNotifications, registerForPush } from '../../lib/push';
-import { closeConfirm, confirmLeave } from '../../lib/confirm';
+import { askConfirm, closeConfirm, confirmLeave } from '../../lib/confirm';
+import { REQUEST_TIMEOUT_MS, withTimeout } from '../../lib/timeout';
 import { showToast } from '../../components/Toast';
 import { cleanName, cleanRoomCode, isRoomCode } from '../../lib/text';
 import { isRoomScreen, leaveCost } from '../nav';
 import { MIN_PLAYERS, PROTOCOL, isGameOn } from '../rules';
 import type { Engine, EngineFns } from './engine';
+import { closedMessage } from './messages';
 import type { EntryStatus } from './types';
+
+// What going into a room (create: roomCode null, or join) can't do, before
+// anything is asked of the server: no code, one that can't be a code, no
+// name, or no server set up. Null when it can go ahead. Create and Join check
+// it before asking anything else (src/state/useRoomEntry.ts), so a player
+// isn't asked whether to leave their game for a way in that can't work.
+export function entryProblem(roomCode: string | null, name: string): EntryStatus | null {
+  const code = roomCode === null ? null : cleanRoomCode(roomCode);
+  // The code first: on Join Game, a missing code is the thing to explain.
+  if (code === '') return 'no_code';
+  if (code !== null && !isRoomCode(code)) return 'bad_code';
+  if (!cleanName(name)) return 'no_name';
+  if (!supabaseReady) return 'no_keys';
+  return null;
+}
 
 // ---- In and out of a room ----
 export function installRoom(e: Engine) {
@@ -66,17 +90,15 @@ export function installRoom(e: Engine) {
 
   // Create a room (room = null) or join one by its code. `rejoin` only goes
   // back to a room this phone is still in (the home screen, at launch): if
-  // it isn't any more, that's 'not_found', never a fresh join of a new room
-  // that happens to have the same code. Resolves to how it went;
-  // entryMessage says what to tell the player.
+  // it isn't any more, that's 'not_found' ('removed' if the host took this
+  // player out of its lobby), never a fresh join of a new room that happens
+  // to have the same code. Resolves to how it went; entryMessage says what
+  // to tell the player.
   const enterRoom = async (roomCode: string | null, name: string, rejoin = false): Promise<EntryStatus> => {
+    const problem = entryProblem(roomCode, name);
+    if (problem) return problem;
     const user = cleanName(name);
     const code = roomCode === null ? null : cleanRoomCode(roomCode);
-    // The code first: on Join Game, a missing code is the thing to explain.
-    if (code === '') return 'no_code';
-    if (code !== null && !isRoomCode(code)) return 'bad_code';
-    if (!user) return 'no_name';
-    if (!supabaseReady) return 'no_keys';
     if (code && code === roomRef.current) {
       // Already in it: back to wherever that game is.
       e.returnToRoom();
@@ -102,6 +124,7 @@ export function installRoom(e: Engine) {
     setStatus('connecting');
     setStatusDetail('');
     saveSession({ room: code, username: user });
+    saveName(user); // the name box's next time (Create, Join), after this room is long gone
     versionsRef.current.set(userId, PROTOCOL);
     // In the room on screen: its notification is out of date.
     clearRoomNotifications();
@@ -121,8 +144,11 @@ export function installRoom(e: Engine) {
     }
 
     // The channel is members-only (supabase/rooms.sql), so it needs the
-    // guest's token before it's opened.
-    await supabase.realtime.setAuth();
+    // guest's token before it's opened. If that hasn't come within the time
+    // limit (renewing it can hang on a bad connection: lib/timeout.ts), the
+    // channel goes ahead with the token the connection already has:
+    // supabase-js hands it every new one as it comes.
+    await withTimeout(supabase.realtime.setAuth().catch(() => {}), REQUEST_TIMEOUT_MS, undefined);
     if (roomRef.current !== code) return;
     e.openChannel(code, userId);
 
@@ -211,22 +237,61 @@ export function installRoom(e: Engine) {
     resetLocal();
     e.goHome();
   };
+  // Whether the room's game is on, by this phone or by the server: a phone
+  // back in a game is in the lobby until it catches up, but the server won't
+  // let it rejoin.
+  const gameOn = () => isGameOn(phaseRef.current) || dbPhaseRef.current === 'playing';
+  // What leaving costs, for the question that asks (../nav leaveCost). If too
+  // few would be left to play on without this player, the game ends for
+  // everyone (rooms.sql leave_room_as), and the question says so.
+  const leaveLine = () => leaveCost(gameOn(), gameOn() && e.orderedNames().length - 1 < MIN_PLAYERS);
+
   // Leave game, and Back during a game, ask first. The game carries on behind
-  // the question: it has other players waiting on it. What it costs goes by the
-  // server's phase too: a phone back in a game is in the lobby until it catches
-  // up, but the server won't let it rejoin. If too few would be left to play on
-  // without this player, the game ends for everyone (rooms.sql leave_room_as),
-  // and the question says so.
-  const askToLeave = () => {
-    const gameOn = isGameOn(phaseRef.current) || dbPhaseRef.current === 'playing';
-    confirmLeave(leaveCost(gameOn, gameOn && e.orderedNames().length - 1 < MIN_PLAYERS), leaveRoom);
+  // the question: it has other players waiting on it.
+  const askToLeave = () => confirmLeave(leaveLine(), leaveRoom);
+
+  // Going into another room (a room link opened Join over this room's game, or
+  // Create) takes the player out of this one: the server does it as they get
+  // in (rooms.sql join_room, create_room). Out of a game that's on, that costs
+  // the others, and can end it for them, so it asks first, as Leave game
+  // does. From the lobby or the scoreboard, or back into this same room, it
+  // just goes ahead.
+  const askToSwitch = (roomCode: string | null, then: () => void) => {
+    const current = roomRef.current;
+    const code = roomCode === null ? null : cleanRoomCode(roomCode);
+    if (!current || code === current || !gameOn()) return then();
+    confirmLeave(leaveLine(), then);
+  };
+
+  // The host takes a player who's away out of the lobby (rooms.sql
+  // remove_player): someone who joined and went off, or the seat a player left
+  // behind when they came back on another phone or browser, which holds their
+  // name. Asks first. Every phone's list changes when the server says so (the
+  // channel's 'members'); this one's at once, too.
+  const askToRemove = (name: string) => {
+    const code = roomRef.current;
+    const member = membersRef.current.find((m) => m.name === name && m.leftAt == null);
+    if (!code || !member) return;
+    askConfirm({
+      title: `Remove ${name}?`,
+      lines: [`${name} is away. They can join again with the room code.`],
+      cancel: 'Cancel',
+      confirm: 'Remove',
+      onConfirm: async () => {
+        if (await removePlayerOnServer(code, member.id)) e.refreshMembers();
+        else showToast(`Couldn't remove ${name}. Check your connection and try again.`, 3500);
+      },
+    });
   };
 
   // The room closed under us (idle too long, or too few players left in its
-  // game to play on): back to the home screen, from the room's screens (a
-  // player looking around elsewhere stays there), saying why.
-  const closeLocally = (message: string) => {
-    if (!roomRef.current) return;
+  // game to play on), or the host took this player out of its lobby: back to
+  // the home screen, from the room's screens (a player looking around
+  // elsewhere stays there), saying why.
+  const closeLocally = (reason: ClosedReason) => {
+    const code = roomRef.current;
+    if (!code) return;
+    const message = closedMessage(code, reason, gameOn()); // before resetLocal forgets the game
     resetLocal();
     e.goHome();
     showToast(message, 5000);
@@ -237,6 +302,8 @@ export function installRoom(e: Engine) {
     resetLocal,
     leaveRoom,
     askToLeave,
+    askToSwitch,
+    askToRemove,
     closeLocally,
   } satisfies Partial<EngineFns>);
 }

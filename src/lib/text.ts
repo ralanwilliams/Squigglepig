@@ -128,3 +128,24 @@ export function cleanRoomCode(raw: unknown): string {
 }
 
 export const isRoomCode = (code: string) => code.length === ROOM_CODE_LENGTH && cleanRoomCode(code) === code;
+
+// The room code in whatever is typed or pasted into the code box. Typed, it's
+// the box's text, cleaned (cleanRoomCode). Pasted, it may be the whole invite
+// ("Join my Squigglepig game! https://squigglepig.app/join?room=AB2Z (room
+// code AB2Z)", app/lobby.tsx) or the link on its own, where cleaning the lot
+// would make a code of its first letters ("JNMY", "HTTP"). So the code is
+// read out of it instead: the link's room=, or else a word that is a whole
+// code, the first after the word "code" or else the last.
+export function roomCodeIn(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const linked = /[?&]room=([a-z0-9]+)/i.exec(raw);
+  if (linked) return cleanRoomCode(linked[1]);
+  const words = raw.split(/[^a-z0-9]+/i).filter(Boolean);
+  if (words.length > 1) {
+    const isCode = (word: string) => isRoomCode(word.toUpperCase());
+    const named = words.findIndex((word) => word.toLowerCase() === 'code');
+    const code = (named < 0 ? undefined : words.slice(named + 1).find(isCode)) ?? [...words].reverse().find(isCode);
+    if (code) return code.toUpperCase();
+  }
+  return cleanRoomCode(raw);
+}

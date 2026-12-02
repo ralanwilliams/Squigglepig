@@ -1,15 +1,22 @@
 -- Rooms that outlast a closed app.
 --
 -- A player is IN a room from the moment they create or join it until they tap
--- Leave game, or the room closes after IDLE (10 minutes) without anyone doing
--- anything in it. Closing the app, locking the phone or losing signal only
--- makes them "away": the live channel (Realtime Presence) says who has the app
--- open right now, these tables say who is in the room at all.
+-- Leave game, the host takes them out of its lobby while they're away, or the
+-- room closes after a while without anyone doing anything in it (idle_minutes:
+-- 30 minutes outside a game, 10 in one). Closing the app, locking the phone or
+-- losing signal only makes them "away": the live channel (Realtime Presence)
+-- says who has the app open right now, these tables say who is in the room at
+-- all.
 --
 -- Every player is a Supabase user: the app signs in anonymously on first
 -- launch (no sign-up screen), so each phone has a stable id that membership
 -- and push tokens hang off. Turn this on first: Authentication → Sign In /
--- Providers → "Allow anonymous sign-ins".
+-- Providers → "Allow anonymous sign-ins". Then raise its limit, in
+-- Authentication → Rate Limits: every phone or browser new to the game is one
+-- anonymous sign-in, counted per network address, so everyone on the same
+-- Wi-Fi shares the limit (and so does an afternoon of testing in private
+-- browser windows, each one a new guest). Past it, a new player can't get in
+-- at all, and the app can only say it couldn't reach the game server.
 --
 -- Run once in the Supabase dashboard: SQL Editor → New query → paste → Run.
 -- Safe to run again. It also turns on two extensions: pg_cron (closes idle
@@ -74,6 +81,16 @@ create table if not exists public.closed_rooms (
   closed_at timestamptz not null default now()
 );
 
+-- Who the host has taken out of a room's lobby (remove_player), so their
+-- phone, coming back to the room, is told so (room_state, join_room) rather
+-- than that it closed. Gone when they join the room again, and with the room.
+create table if not exists public.removed_players (
+  room text not null references public.rooms (code) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  removed_at timestamptz not null default now(),
+  primary key (room, user_id)
+);
+
 -- The phone's Expo push token, while notifications are on. One per player
 -- (one phone per anonymous user). Refreshed every time the app opens; tokens
 -- nobody has refreshed in 90 days are deleted (tidy_guests below).
@@ -87,7 +104,9 @@ alter table public.rooms enable row level security;
 alter table public.room_members enable row level security;
 alter table public.push_tokens enable row level security;
 alter table public.closed_rooms enable row level security;
-revoke all on public.rooms, public.room_members, public.push_tokens, public.closed_rooms from anon, authenticated;
+alter table public.removed_players enable row level security;
+revoke all on public.rooms, public.room_members, public.push_tokens, public.closed_rooms, public.removed_players
+  from anon, authenticated;
 
 -- ---- Helpers (not callable from the app) -----------------------------------
 
@@ -161,26 +180,39 @@ begin
   );
 end $$;
 
--- Whether a room has gone 10 minutes without anyone doing anything in it.
--- Such a room is closed: close_idle_rooms deletes it on its next run (within
--- a minute), and until then nobody can join it, come back to it, start a
--- game in it or keep it open (join_room, room_state, start_game, touch_room,
--- leave_room_as), so it's never half there.
-create or replace function public.room_is_idle(p_last_active timestamptz)
+-- How long a room may go without anyone doing anything in it before it
+-- closes, in minutes, by its phase: 10 in a game; 30 outside one (the lobby,
+-- and the scoreboard after a game), where players are still arriving: a host
+-- who sends the invites and then puts their phone down mustn't lose the room
+-- before the others get there. (IDLE_MINUTES in src/lib/rooms.ts says the
+-- same.)
+create or replace function public.idle_minutes(p_phase text)
+returns int language sql immutable set search_path = '' as $$
+  select case when p_phase = 'playing' then 10 else 30 end;
+$$;
+
+-- Whether a room has gone its idle_minutes without anyone doing anything in
+-- it. Such a room is closed: close_idle_rooms deletes it on its next run
+-- (within a minute), and until then nobody can join it, come back to it,
+-- start a game in it or keep it open (join_room, room_state, start_game,
+-- touch_room, leave_room_as), so it's never half there.
+create or replace function public.room_is_idle(p_phase text, p_last_active timestamptz)
 returns boolean language sql stable set search_path = '' as $$
-  select p_last_active < now() - interval '10 minutes';
+  select p_last_active < now() - make_interval(mins => public.idle_minutes(p_phase));
 $$;
 
 -- Close a room: tell the phones still connected, and the players' phones by
 -- notification (replacing whatever the room last told them), then delete it
--- (its members and snapshot go too). Why: 'idle' (10 minutes with nobody
--- doing anything in it), or 'players' (too few left in its game to play on:
--- leave_room_as), which closed_rooms keeps a while so a phone coming back
--- can say so. Telling them is best effort: if the message can't go, the room
--- still closes (and the app notices next time it asks).
+-- (its members and snapshot go too). Why: 'idle' (its idle_minutes with
+-- nobody doing anything in it), or 'players' (too few left in its game to
+-- play on: leave_room_as), which closed_rooms keeps a while so a phone coming
+-- back can say so. Telling them is best effort: if the message can't go, the
+-- room still closes (and the app notices next time it asks).
 drop function if exists public.close_room(text);
 create or replace function public.close_room(p_code text, p_reason text default 'idle')
 returns void language plpgsql security definer set search_path = '' as $$
+declare
+  v_minutes int := public.idle_minutes((select phase from public.rooms where code = p_code));
 begin
   begin
     perform realtime.send(jsonb_build_object('reason', p_reason), 'room-closed', 'room:' || p_code, true);
@@ -192,7 +224,7 @@ begin
     'Room ' || p_code,
     case p_reason
       when 'players' then 'There aren''t enough players left to keep playing. Create a new game to play again.'
-      else 'The room closed after 10 minutes with nobody doing anything in it.'
+      else format('The room closed after %s minutes with nobody doing anything in it.', v_minutes)
     end,
     jsonb_build_object('room', p_code, 'kind', 'closed')
   );
@@ -233,7 +265,8 @@ begin
   if not exists (select 1 from public.room_members where room = p_code and left_at is null) then
     delete from public.rooms where code = p_code;
   else
-    update public.rooms set last_active_at = now() where code = p_code and not public.room_is_idle(last_active_at);
+    update public.rooms set last_active_at = now()
+    where code = p_code and not public.room_is_idle(phase, last_active_at);
   end if;
 end $$;
 
@@ -270,16 +303,18 @@ begin
 end $$;
 
 -- Join a room by its code, or come back to one you're already in (from the
--- background, or a reopened app). A room that has been idle 10 minutes is
--- closed, for everyone ('not_found'): it goes now, if the sweep hasn't got
--- to it yet. Newcomers can only join in the lobby, and only while fewer than
--- 12 players are in it ('room_full'; MAX_PLAYERS in src/state/rules.ts says
--- the same). The room row is locked first, so two people joining at once
--- can't both take the last place.
+-- background, or a reopened app). A room gone idle (room_is_idle) is closed,
+-- for everyone ('not_found'): it goes now, if the sweep hasn't got to it yet.
+-- Newcomers can only join in the lobby, and only while fewer than 12 players
+-- are in it ('room_full'; MAX_PLAYERS in src/state/rules.ts says the same).
+-- The room row is locked first, so two people joining at once can't both take
+-- the last place.
 -- A returning member keeps the name they joined with: the game's scores are
 -- kept by name. With p_rejoin (the app reopening into its saved room) it only
--- comes back: if the caller isn't in that room any more it's 'not_found',
--- never a join of a new room that happens to have the same code.
+-- comes back: if the caller isn't in that room any more it's 'not_found', or
+-- 'removed' if the host took them out of its lobby (remove_player), never a
+-- join of a new room that happens to have the same code. Joining it again
+-- (without p_rejoin: by its code, or a link) puts them back in like anyone.
 drop function if exists public.join_room(text, text);
 create or replace function public.join_room(p_code text, p_name text, p_rejoin boolean default false)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -295,7 +330,7 @@ begin
   if v_code !~ '^[A-Z0-9]{4}$' then return jsonb_build_object('status', 'not_found'); end if;
   select * into r from public.rooms where code = v_code for update;
   if not found then return jsonb_build_object('status', 'not_found'); end if;
-  if public.room_is_idle(r.last_active_at) then
+  if public.room_is_idle(r.phase, r.last_active_at) then
     perform public.close_room(v_code);
     return jsonb_build_object('status', 'not_found');
   end if;
@@ -305,7 +340,11 @@ begin
     update public.rooms set last_active_at = now() where code = v_code;
     return jsonb_build_object('status', 'ok', 'room', v_code, 'name', m.name);
   end if;
-  if p_rejoin then return jsonb_build_object('status', 'not_found'); end if;
+  if p_rejoin then
+    return jsonb_build_object('status', case
+      when exists (select 1 from public.removed_players x where x.room = v_code and x.user_id = auth.uid())
+      then 'removed' else 'not_found' end);
+  end if;
   if found or r.phase <> 'lobby' then return jsonb_build_object('status', 'in_progress'); end if;
   if (select count(*) from public.room_members where room = v_code and left_at is null) >= max_players then
     return jsonb_build_object('status', 'room_full');
@@ -319,8 +358,10 @@ begin
   exception when unique_violation then
     return jsonb_build_object('status', 'name_taken'); -- someone took it a moment ago
   end;
-  -- In: now out of any other room (only now, so a failed join leaves the
-  -- player where they were).
+  -- In, and no longer someone the host took out of it.
+  delete from public.removed_players where room = v_code and user_id = auth.uid();
+  -- Now out of any other room (only now, so a failed join leaves the player
+  -- where they were).
   perform public.leave_room_as(o.room, auth.uid())
   from public.room_members o where o.user_id = auth.uid() and o.room <> v_code and o.left_at is null;
   update public.rooms set last_active_at = now() where code = v_code;
@@ -334,19 +375,58 @@ begin
   perform public.leave_room_as(upper(btrim(p_code)), auth.uid());
 end $$;
 
+-- The host takes a player out of the room's lobby: someone who joined and
+-- went off, or the seat a player left behind when they came back on another
+-- phone or browser (which holds their name: join_room 'name_taken'). Only the
+-- host (the longest in, as the app works it out: roomHost in
+-- src/state/rules.ts), only in the lobby, and never themselves. The app
+-- offers it only for players who are away, but who has the app open is the
+-- live channel's to know (presence), not the server's, so it lets the host
+-- take out anyone in the lobby. The player's phone is told when it next asks
+-- (room_state, join_room: 'removed'), and they can join again. True if
+-- they're out (or already were).
+create or replace function public.remove_player(p_code text, p_user uuid)
+returns boolean language plpgsql security definer set search_path = '' as $$
+declare
+  v_code text := upper(btrim(p_code));
+  r public.rooms;
+  v_host uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if p_user is null or p_user = auth.uid() then return false; end if;
+  select * into r from public.rooms where code = v_code for update;
+  if not found or r.phase <> 'lobby' or public.room_is_idle(r.phase, r.last_active_at) then return false; end if;
+  select m.user_id into v_host from public.room_members m
+  where m.room = v_code and m.left_at is null
+  order by m.joined_at, m.name
+  limit 1;
+  if v_host is distinct from auth.uid() then return false; end if;
+  if not exists (select 1 from public.room_members where room = v_code and user_id = p_user) then return true; end if;
+  insert into public.removed_players (room, user_id) values (v_code, p_user)
+  on conflict (room, user_id) do update set removed_at = now();
+  perform public.leave_room_as(v_code, p_user);
+  return true;
+end $$;
+
 -- The room as the caller's app needs it: its phase, everyone in it (oldest
 -- first) and, when asked, the last snapshot of the game. 'closed' if the room
 -- is gone (or idle long enough to be on its way) or the caller isn't in it
--- any more, with the reason if it closed because too few players were left
--- to play on (closed_rooms).
+-- any more, with why where the phone can be told: the host took them out of
+-- its lobby ('removed': remove_player), or too few players were left to play
+-- on (closed_rooms).
 create or replace function public.room_state(p_code text, p_snapshot boolean default false)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   v_code text := upper(btrim(p_code));
   r public.rooms;
+  v_open boolean;
 begin
   select * into r from public.rooms where code = v_code;
-  if not found or public.room_is_idle(r.last_active_at) or not public.is_room_member('room:' || v_code) then
+  v_open := found and not public.room_is_idle(r.phase, r.last_active_at);
+  if v_open and exists (select 1 from public.removed_players x where x.room = v_code and x.user_id = auth.uid()) then
+    return jsonb_build_object('status', 'closed', 'reason', 'removed');
+  end if;
+  if not v_open or not public.is_room_member('room:' || v_code) then
     return jsonb_build_object('status', 'closed') || coalesce(
       (select jsonb_build_object('reason', c.reason) from public.closed_rooms c where c.code = v_code),
       '{}'::jsonb
@@ -369,8 +449,8 @@ begin
 end $$;
 
 -- Someone did something in the room (or opened the app into it): it isn't
--- idle, and they're not away (step_away). A room already idle 10 minutes is
--- closed, and stays closed.
+-- idle, and they're not away (step_away). A room already gone idle is closed,
+-- and stays closed.
 create or replace function public.touch_room(p_code text)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
@@ -378,7 +458,8 @@ declare
 begin
   if not public.is_room_member('room:' || v_code) then return; end if;
   update public.room_members set away_at = null where room = v_code and user_id = auth.uid() and away_at is not null;
-  update public.rooms set last_active_at = now() where code = v_code and not public.room_is_idle(last_active_at);
+  update public.rooms set last_active_at = now()
+  where code = v_code and not public.room_is_idle(phase, last_active_at);
 end $$;
 
 -- The caller's app went off screen (another app, a locked phone): they're
@@ -392,7 +473,9 @@ begin
 end $$;
 
 -- Start a game: the room closes to newcomers. Needs 3 players in the room
--- (away ones count), and a room that hasn't closed for being idle.
+-- (away ones count), and a room that hasn't closed for being idle. Starting
+-- counts as something done in it, so a lobby that sat quiet for longer than
+-- a game's idle_minutes doesn't close as its game begins.
 create or replace function public.start_game(p_code text)
 returns boolean language plpgsql security definer set search_path = '' as $$
 declare
@@ -403,7 +486,7 @@ begin
     return false;
   end if;
   update public.rooms set phase = 'playing', snapshot = null, last_active_at = now()
-  where code = v_code and not public.room_is_idle(last_active_at);
+  where code = v_code and not public.room_is_idle(phase, last_active_at);
   return found;
 end $$;
 
@@ -540,16 +623,16 @@ create trigger room_members_changed
 
 -- ---- Housekeeping ----------------------------------------------------------
 
--- Close every room nobody has done anything in for 10 minutes (close_room:
--- tell the phones still connected, then delete it). One that can't be told
--- doesn't hold up the rest. Rooms closed for too few players are forgotten
--- after 15 minutes.
+-- Close every room nobody has done anything in for its idle_minutes
+-- (close_room: tell the phones still connected, then delete it). One that
+-- can't be told doesn't hold up the rest. Rooms closed for too few players
+-- are forgotten after 15 minutes.
 create or replace function public.close_idle_rooms()
 returns void language plpgsql security definer set search_path = '' as $$
 declare
   v_code text;
 begin
-  for v_code in select code from public.rooms where public.room_is_idle(last_active_at) loop
+  for v_code in select code from public.rooms where public.room_is_idle(phase, last_active_at) loop
     perform public.close_room(v_code);
   end loop;
   delete from public.closed_rooms where closed_at < now() - interval '15 minutes';
@@ -571,7 +654,7 @@ begin
     select r.code, r.snapshot ->> 'phase' as phase
     from public.rooms r
     join public.room_members m on m.room = r.code and m.left_at is null
-    where r.phase = 'playing' and not public.room_is_idle(r.last_active_at)
+    where r.phase = 'playing' and not public.room_is_idle(r.phase, r.last_active_at)
     group by r.code
     having count(*) filter (where m.away_at is null) = 0
       and max(m.away_at) < now() - interval '15 seconds'
@@ -619,18 +702,25 @@ exception when others then
   perform cron.schedule('squigglepig-tell-paused-rooms', '* * * * *', 'select public.tell_paused_rooms()');
 end $$;
 
+-- room_is_idle once took only the time (one idle window for every room). Every
+-- function above now asks with the room's phase, so the old one goes. (Last,
+-- so a room function called while this file runs never finds it missing.)
+drop function if exists public.room_is_idle(timestamptz);
+
 -- ---- Who may call what -----------------------------------------------------
 
 revoke execute on function
   public.clean_name(text),
   public.is_room_member(text),
   public.push(uuid[], text, text, jsonb),
-  public.room_is_idle(timestamptz),
+  public.idle_minutes(text),
+  public.room_is_idle(text, timestamptz),
   public.close_room(text, text),
   public.leave_room_as(text, uuid),
   public.create_room(text),
   public.join_room(text, text, boolean),
   public.leave_room(text),
+  public.remove_player(text, uuid),
   public.room_state(text, boolean),
   public.touch_room(text),
   public.step_away(text),
@@ -651,6 +741,7 @@ grant execute on function
   public.create_room(text),
   public.join_room(text, text, boolean),
   public.leave_room(text),
+  public.remove_player(text, uuid),
   public.room_state(text, boolean),
   public.touch_room(text),
   public.step_away(text),

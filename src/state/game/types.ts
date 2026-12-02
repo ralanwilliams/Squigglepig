@@ -87,6 +87,12 @@ export type Game = {
   // Back to the room's screen from elsewhere in the app (Home's Back to room).
   returnToRoom: () => void;
   askToLeave: () => void; // Leave game: "Are you sure?", then out of the room
+  // Going into another room (Create, Join: `room`, null for a new one) takes
+  // the player out of this one. Out of a game that's on, that asks first, as
+  // Leave game does; then `then` goes ahead.
+  askToSwitch: (room: string | null, then: () => void) => void;
+  // The host takes a player who's away out of the lobby: "Are you sure?" first.
+  askToRemove: (name: string) => void;
   startGame: (target: number) => void;
   submitCell: (data: string, forTurn?: Turn | null, closing?: boolean) => void;
   passTurn: (forTurn?: Turn | null) => void;

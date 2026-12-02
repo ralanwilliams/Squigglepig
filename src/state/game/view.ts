@@ -45,6 +45,19 @@ export type View = {
   isJudge: boolean;
 };
 
+// The roster rows a list with room for `room` of them shows, in roster order
+// (oldest first); the rest go under "+N more". Players named in `first` get
+// the rows before anyone else, as many as fit: the lobby gives the host
+// themselves and the players who are away, so Remove is never out of reach.
+export function rosterRows(players: string[], room: number, first: string[] = []): string[] {
+  const keep = new Set<string>();
+  for (const p of [...first, ...players]) {
+    if (keep.size >= room) break;
+    if (players.includes(p)) keep.add(p);
+  }
+  return players.filter((p) => keep.has(p));
+}
+
 export function deriveView(v: ViewInput): View {
   const here = new Set(v.presentIds);
   const active = v.members.filter((m) => m.leftAt == null);

@@ -308,6 +308,8 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         enterRoom: e.enterRoom,
         returnToRoom: e.returnToRoom,
         askToLeave: e.askToLeave,
+        askToSwitch: e.askToSwitch,
+        askToRemove: e.askToRemove,
         startGame: e.startGame,
         submitCell: e.submitCell,
         passTurn: e.passTurn,

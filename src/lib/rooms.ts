@@ -1,4 +1,5 @@
 import { currentUserId, signIn, supabase } from './supabase';
+import { REQUEST_TIMEOUT_MS, abortAfter, withTimeout } from './timeout';
 
 // The server's side of a room (supabase/rooms.sql): who is in it, whether a
 // game is on, and the host's snapshot of that game. The game itself still runs
@@ -6,8 +7,12 @@ import { currentUserId, signIn, supabase } from './supabase';
 // the parts that have to outlast a closed app.
 
 // How long a room may go without anyone doing anything in it before the
-// server closes it (close_idle_rooms in supabase/rooms.sql says the same).
-export const IDLE_MINUTES = 10;
+// server closes it, in minutes: in a game, and outside one (the lobby, and
+// the scoreboard after a game), where players are still arriving. A host who
+// sends the invites and then puts their phone down mustn't lose the room
+// before the others get there. (idle_minutes in supabase/rooms.sql says the
+// same.)
+export const IDLE_MINUTES = { game: 10, lobby: 30 } as const;
 
 export type Member = {
   id: string; // the player's user id
@@ -18,39 +23,74 @@ export type Member = {
 
 export type RoomPhase = 'lobby' | 'playing';
 
+// How going into a room went. 'removed': coming back to a room (rejoin) that
+// is still open, but whose host took this player out of its lobby
+// (removePlayerOnServer); they can join it again.
 export type Entry =
   | { status: 'ok'; room: string; name: string; userId: string }
-  | { status: 'not_found' | 'in_progress' | 'room_full' | 'name_taken' | 'bad_name' | 'offline' };
+  | { status: 'not_found' | 'in_progress' | 'room_full' | 'name_taken' | 'bad_name' | 'removed' | 'offline' };
 
-// Why a room closed: nobody did anything in it for IDLE_MINUTES, or too few
-// players were left in its game to play on (supabase/rooms.sql close_room).
-export type ClosedReason = 'idle' | 'players';
+// Why a room closed, or this phone isn't in it any more: nobody did anything
+// in it for its IDLE_MINUTES, too few players were left in its game to play
+// on (supabase/rooms.sql close_room), or the host took this player out of its
+// lobby (remove_player).
+export type ClosedReason = 'idle' | 'players' | 'removed';
 
 export type RoomState =
   | { status: 'ok'; phase: RoomPhase; members: Member[]; snapshot: any }
   | { status: 'closed'; reason: ClosedReason }
   | { status: 'offline' };
 
+// How a call is made. `timeoutMs`: give up after that long (./timeout.ts),
+// like a call that couldn't reach the server.
+type CallOptions = { timeoutMs?: number };
+// For the calls that get a player into a room, where someone is waiting on a
+// button. Not for the ones that bring a game's snapshot, which can be
+// megabytes, or that nobody is waiting on.
+const WAITED_ON: CallOptions = { timeoutMs: REQUEST_TIMEOUT_MS };
+
 // Calls one of the room functions as the signed-in guest. Null when it can't
-// reach the server, or the call fails.
+// reach the server (in time, with `timeoutMs`), or the call fails.
 //
-// Two problems get one more try. An expired token (a phone that slept
+// Three problems get one more try. An expired token (a phone that slept
 // through its refresh) is refreshed. A guest the server no longer has at all
 // (tidied away after months unused, or a reset project: the insert's
-// reference to the user fails, 23503, or no user came through) signs in as a
-// new guest. Nothing else does that: a new guest isn't in any of the old
-// one's rooms.
-async function call<T>(fn: string, args: Record<string, unknown>): Promise<{ data: T; userId: string } | null> {
-  let userId = await signIn();
+// reference to the user fails, 23503) signs in as a new guest. A call that
+// went out without the guest's token ('not signed in': its sign-in was being
+// renewed, or was turned down and dropped) goes again as whoever is signed in
+// now, a new guest only if none is (signIn). Nothing else makes a new guest:
+// a new guest isn't in any of the old one's rooms.
+async function call<T>(
+  fn: string,
+  args: Record<string, unknown>,
+  { timeoutMs }: CallOptions = {}
+): Promise<{ data: T; userId: string } | null> {
+  // Each step within the time limit, if there is one: a sign-in that hasn't
+  // come back counts as offline, and a request still out is called off.
+  const waitFor = <R, F>(step: Promise<R>, fallback: F): Promise<R | F> =>
+    timeoutMs ? withTimeout(step, timeoutMs, fallback) : step;
+  const send = async () => {
+    const request = supabase.rpc(fn, args);
+    if (!timeoutMs) return await request;
+    const limit = abortAfter(timeoutMs);
+    try {
+      return await request.abortSignal(limit.signal);
+    } finally {
+      limit.clear();
+    }
+  };
+
+  let userId = await waitFor(signIn(), null);
   if (!userId) return null;
-  let { data, error } = await supabase.rpc(fn, args);
+  let { data, error } = await send();
   if (error && /jwt expired/i.test(error.message)) {
-    await supabase.auth.refreshSession().catch(() => {});
-    ({ data, error } = await supabase.rpc(fn, args));
+    await waitFor(supabase.auth.refreshSession().catch(() => {}), undefined);
+    ({ data, error } = await send());
   } else if (error && (error.code === '23503' || /not signed in/i.test(error.message))) {
-    userId = await signIn(true);
+    const serverForgotGuest = error.code === '23503'; // a new guest; otherwise whoever is signed in now
+    userId = await waitFor(signIn(serverForgotGuest), null);
     if (!userId) return null;
-    ({ data, error } = await supabase.rpc(fn, args));
+    ({ data, error } = await send());
   }
   if (error) {
     console.warn(`[rooms] ${fn} failed:`, error.message);
@@ -67,21 +107,33 @@ const entry = (res: { data: any; userId: string } | null): Entry =>
       : { status: res.data?.status ?? 'offline' };
 
 export async function createRoom(name: string): Promise<Entry> {
-  return entry(await call('create_room', { p_name: name }));
+  return entry(await call('create_room', { p_name: name }, WAITED_ON));
 }
 
 // Join a room, or come back to one you're already in. With `rejoin`, only
-// the latter: a room you aren't in is 'not_found'.
+// the latter: a room you aren't in is 'not_found', or 'removed' if its host
+// took you out of its lobby.
 export async function joinRoom(code: string, name: string, rejoin = false): Promise<Entry> {
-  return entry(await call('join_room', { p_code: code, p_name: name, p_rejoin: rejoin }));
+  return entry(await call('join_room', { p_code: code, p_name: name, p_rejoin: rejoin }, WAITED_ON));
 }
 
 export async function leaveRoomOnServer(code: string): Promise<boolean> {
   return !!(await call('leave_room', { p_code: code }));
 }
 
+// The host takes a player out of the lobby (supabase/rooms.sql
+// remove_player). False if that didn't happen: offline, or not allowed any
+// more (the game has started, say).
+export async function removePlayerOnServer(code: string, userId: string): Promise<boolean> {
+  const res = await call<boolean>('remove_player', { p_code: code, p_user: userId });
+  return res?.data === true;
+}
+
+// With the game's snapshot (which can be megabytes) it takes as long as it
+// takes; without it, it's part of getting into the room (connect), so it has
+// the time limit.
 export async function roomState(code: string, withSnapshot = false): Promise<RoomState> {
-  const res = await call<any>('room_state', { p_code: code, p_snapshot: withSnapshot });
+  const res = await call<any>('room_state', { p_code: code, p_snapshot: withSnapshot }, withSnapshot ? {} : WAITED_ON);
   if (!res) return { status: 'offline' };
   if (res.data?.status !== 'ok') return { status: 'closed', reason: asClosedReason(res.data?.reason) };
   return {
@@ -97,7 +149,7 @@ export async function roomState(code: string, withSnapshot = false): Promise<Roo
   };
 }
 
-export const asClosedReason = (v: unknown): ClosedReason => (v === 'players' ? 'players' : 'idle');
+export const asClosedReason = (v: unknown): ClosedReason => (v === 'players' || v === 'removed' ? v : 'idle');
 
 // The app went off screen: the player is away until they're back (touchRoom).
 // When everyone in a game is, the server tells them it's paused.

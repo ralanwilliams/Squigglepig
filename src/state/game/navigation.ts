@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { dismissToHome, openOverHome } from '../../lib/home';
 import { isRoomScreen, navFor } from '../nav';
 import type { Engine, EngineFns } from './engine';
 
@@ -14,16 +15,13 @@ export function installNavigation(e: Engine) {
   const { pathRef, roomScreenRef, roomRef } = e;
 
   // To the room's screen `path`, however it's reached from here (../nav).
-  // The router takes its calls in order, so 'rehome' is one move.
   const go = (path: string, force = false) => {
     roomScreenRef.current = path;
     const how = navFor(pathRef.current, path, force);
     if (how === 'stay') return;
     if (how === 'push') router.push(path);
-    else if (how === 'rehome') {
-      router.dismissTo('/');
-      router.push(path);
-    } else router.replace(path);
+    else if (how === 'rehome') openOverHome(path);
+    else router.replace(path);
     pathRef.current = path; // until the navigator says so (two in a row)
   };
   // Home's Back to room, and a link to the room already in. Join opened by
@@ -41,7 +39,7 @@ export function installNavigation(e: Engine) {
   };
   // Out of the room: home, unless the player is somewhere else already.
   const goHome = () => {
-    if (isRoomScreen(pathRef.current)) router.dismissTo('/');
+    if (isRoomScreen(pathRef.current)) dismissToHome();
   };
 
   Object.assign(e, { go, returnToRoom, goHome } satisfies Partial<EngineFns>);

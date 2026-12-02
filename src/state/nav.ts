@@ -1,8 +1,10 @@
+import { MENU_PAGES } from '../lib/links';
 import { isGameOn, type Phase } from './rules';
 
-// Where a room's game takes the player, apart from the router so it can be
-// tested (tests/nav.test.ts). ./game/navigation.ts `go` and GameContext's Back handling ask
-// these, and do what they say.
+// Where a room's game takes the player, and where the ☰ menu's pages open,
+// apart from the router so it can be tested (tests/nav.test.ts).
+// ./game/navigation.ts `go`, GameContext's Back handling and the menu
+// (src/components/MenuDrawer.tsx) ask these, and do what they say.
 
 // The screens a room is played on. The rest of the app — home, solo games,
 // Your pig, Rewards — a player can look around while they're in a room and
@@ -26,6 +28,23 @@ export function navFor(here: string, path: string, force = false): Nav {
   if (isRoomScreen(here)) return 'replace';
   if (path === '/lobby' && !force) return 'stay';
   return here === '/' ? 'push' : 'rehome';
+}
+
+// Screens worth coming back to from one of the menu's pages: Home, the lobby
+// (the player is still in the room) and Create or Join (the name and room
+// code typed or linked there are still there).
+const COME_BACK_TO = new Set(['/', '/lobby', '/create', '/join']);
+
+// How one of the ☰ menu's pages (Your pig, Rewards, Licenses: MENU_PAGES)
+// gets on screen from `here`:
+//   'push'    — on top of a screen worth coming back to, so Back does;
+//   'replace' — from another of the menu's pages, in its place, so Back goes
+//               to where the menu was first opened;
+//   'rehome'  — from anywhere else (the Play Solo list): straight over Home,
+//               so Back is Home and not one more step on the way.
+export function menuNavFor(here: string): Exclude<Nav, 'stay'> {
+  if (COME_BACK_TO.has(here)) return 'push';
+  return MENU_PAGES.has(here) ? 'replace' : 'rehome';
 }
 
 // A phone catching up (the host's answer, or a restored game) finds the room

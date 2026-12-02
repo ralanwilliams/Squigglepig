@@ -4,7 +4,6 @@ import { asRules, finalStage, isGameOn, isTurnPhase, mergeChains, type Phase } f
 import { asState, type GameState } from '../wire';
 import { ANSWER_STAGGER_MS, ASK_EVERY_MS, ASK_TRIES } from './constants';
 import type { Engine, EngineFns, Snapshot } from './engine';
-import { closedMessage } from './messages';
 import { sameTurn } from './types';
 
 // ---- Catching up, and the snapshot ----
@@ -342,7 +341,7 @@ export function installSync(e: Engine) {
       const res = await roomState(code, true);
       restoringRef.current = false;
       if (code !== roomRef.current || syncedRef.current) return;
-      if (res.status === 'closed') return e.closeLocally(closedMessage(code, res.reason));
+      if (res.status === 'closed') return e.closeLocally(res.reason);
       if (res.status !== 'ok') return keepAsking();
       dbPhaseRef.current = res.phase;
       e.setMembers(res.members, false);

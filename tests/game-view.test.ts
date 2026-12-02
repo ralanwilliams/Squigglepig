@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveView, type ViewInput } from '../src/state/game/view';
+import { deriveView, rosterRows, type ViewInput } from '../src/state/game/view';
 import { chain, drawing, members, prompt } from './helpers/game';
 
 // What the screens see that's worked out from the game (src/state/game/view.ts).
@@ -116,5 +116,25 @@ describe('still working', () => {
 
   test('nobody outside a turn stage', () => {
     assert.deepEqual(deriveView(input({ phase: 'reveal', roster, chains: [chain(), chain(), chain()] })).stillWorking, []);
+  });
+});
+
+// Bug: the lobby shows only the rows its pane has room for (four, on a phone)
+// and folds the rest into "+N more", so a player who was away there had no
+// Remove the host could reach. The host's own row and the away players now
+// get the rows first, still in roster order.
+describe("the lobby's roster rows", () => {
+  const six = ['Ann', 'Bob', 'Cat', 'Dan', 'Eve', 'Fay'];
+  test('everyone, when there is room', () => {
+    assert.deepEqual(rosterRows(six.slice(0, 3), 4), ['Ann', 'Bob', 'Cat']);
+  });
+  test('otherwise the longest in, for everyone but the host', () => {
+    assert.deepEqual(rosterRows(six, 4), ['Ann', 'Bob', 'Cat', 'Dan']);
+  });
+  test('for the host, themselves and the players who are away first, in roster order', () => {
+    assert.deepEqual(rosterRows(six, 4, ['Ann', 'Eve', 'Fay']), ['Ann', 'Bob', 'Eve', 'Fay']);
+  });
+  test('more away than rows: as many of them as fit', () => {
+    assert.deepEqual(rosterRows(six, 4, ['Ann', 'Bob', 'Cat', 'Eve', 'Fay']), ['Ann', 'Bob', 'Cat', 'Eve']);
   });
 });
