@@ -126,7 +126,7 @@ export const phaseForStage = (s: number): Phase => (s === 0 ? 'prompts' : s % 2 
 // The stages each player works through against the clock: writing a
 // prompt, drawing, guessing.
 export type TurnPhase = Extract<Phase, 'prompts' | 'draw' | 'caption'>;
-export const isTurnPhase = (p: Phase) => p === 'prompts' || p === 'draw' || p === 'caption';
+export const isTurnPhase = (p: Phase): p is TurnPhase => p === 'prompts' || p === 'draw' || p === 'caption';
 
 // A game is on from the prompts to the last chain's reveal.
 export const isGameOn = (p: Phase) => p !== 'lobby' && p !== 'gameover';
@@ -222,9 +222,15 @@ export function computeSkips(phase: Phase, roster: string[], members: Member[]):
 // 4 is two-player games (Two player, below): a phone that knows only 3 or
 // less can be in a two-player room (it can't tell), but its game can't start
 // until it's updated.
-export const PROTOCOL = 4;
+//
+// 5 is in-game items (src/items/rules.ts). A phone that knows only 4 or less
+// plays on with everyone else, in a game without them: whoever starts a game
+// says whether it has items (gameHasItems), and it only does if every player
+// in it knows them.
+export const PROTOCOL = 5;
 export const ROUND_FLOW = 3;
 export const TWO_PLAYER = 4;
+export const IN_GAME_ITEMS = 5;
 
 // Who in the room has an app too old for its game (ROUND_FLOW for a party
 // game, TWO_PLAYER for a two-player one), by name: those whose presence has
@@ -240,6 +246,13 @@ export type Rules = 1 | 2;
 export function gameRules(members: Member[], versions: Map<string, number>): Rules {
   const all = activeMembers(members);
   return all.length > 0 && all.every((m) => (versions.get(m.id) ?? 1) >= 2) ? 2 : 1;
+}
+// Whether a game started now has in-game items: a party game in which every
+// player has said their app knows them. One whose app hasn't said (away the
+// whole time this phone has been in the room) isn't known to, so it hasn't.
+export function gameHasItems(members: Member[], versions: Map<string, number>, mode: RoomMode = 'party'): boolean {
+  const all = activeMembers(members);
+  return mode === 'party' && all.length > 0 && all.every((m) => (versions.get(m.id) ?? 1) >= IN_GAME_ITEMS);
 }
 // Rules a game message names, kept to ones this app knows (none: 2.9.0's).
 export const asRules = (n: number | null): Rules => (n !== null && n >= 2 ? 2 : 1);

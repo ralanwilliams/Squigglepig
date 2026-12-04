@@ -1,5 +1,8 @@
 import type { Cell, Chain, Phase } from './rules';
 import { cleanName, cleanPhrase } from '../lib/text';
+import { AIMS, EFFECTS, type Aim, type Effect } from '../items/catalog';
+import type { Ask, Play } from '../items/plays';
+import { REFUSALS, type Refusal } from '../items/rules';
 
 // What arrives on a room's live channel, read defensively. The channel only
 // lets the room's members in (supabase/rooms.sql), but a member could be
@@ -155,6 +158,55 @@ export function asPigOff(v: unknown): PigOff | null {
   };
 }
 
+// ---- In-game items (src/items/plays.ts) ----
+// An ask's `req` (newReq); an item's id, which may be one this app doesn't
+// know (a newer app's: the keeper turns an ask for it away, and a play of it
+// is played by what it says it does); and why an ask was turned away.
+// Anything else is nothing.
+export const asReq = (v: unknown) => (typeof v === 'string' && /^[a-z0-9]{1,16}$/.test(v) ? v : '');
+const asItemId = (v: unknown) => (typeof v === 'string' && /^item\.[a-zA-Z0-9]{1,32}$/.test(v) ? v : '');
+const asAim = (v: unknown): Aim | null => (AIMS.includes(v as Aim) ? (v as Aim) : null);
+// What a play's item does: an effect this app knows (src/items/catalog.ts
+// EFFECTS), for a whole number of seconds, never none. Only time is ever
+// taken away: mud and the widest brush last a while.
+const MAX_EFFECT_SECONDS = 600;
+function asEffect(v: unknown): Effect | null {
+  const f = asObj(v);
+  const seconds = asInt(f.seconds, -MAX_EFFECT_SECONDS, MAX_EFFECT_SECONDS);
+  if (seconds === null || seconds === 0 || typeof f.type !== 'string' || !Object.keys(EFFECTS).includes(f.type)) return null;
+  if (f.type !== 'time' && seconds < 0) return null;
+  return { type: f.type, seconds } as Effect;
+}
+export const asRefusal = (v: unknown): Refusal | null => (REFUSALS.includes(v as Refusal) ? (v as Refusal) : null);
+// The most plays a round can have: one a player a stage, far past any real game.
+const MAX_PLAYS = 1000;
+
+export function asAsk(v: unknown): Ask | null {
+  const a = asObj(v);
+  const req = asReq(a.req);
+  const by = cleanName(a.by);
+  const item = asItemId(a.item);
+  const round = asRound(a.round);
+  const stage = asStage(a.stage);
+  if (!req || !by || !item || round === null || stage === null) return null;
+  return { req, by, item, at: cleanName(a.at), round, stage };
+}
+
+export function asPlay(v: unknown): Play | null {
+  const p = asObj(v);
+  const req = asReq(p.req);
+  const by = cleanName(p.by);
+  const item = asItemId(p.item);
+  const aim = asAim(p.aim);
+  const effect = asEffect(p.effect);
+  const on = asNames(p.on);
+  const round = asRound(p.round);
+  const stage = asStage(p.stage);
+  if (!req || !by || !item || !aim || !effect || !on.length || round === null || stage === null) return null;
+  return { req, by, item, aim, effect, on, round, stage };
+}
+export const asPlays = (v: unknown): Play[] => list(v, MAX_PLAYS).map(asPlay).filter((p): p is Play => p !== null);
+
 // Under the per-round scoring rule (./rules), who has lost this round's point
 // and at which turn (`chain:cell`, or `chain:judge`).
 function asDockedAt(v: unknown): Record<string, string> {
@@ -195,6 +247,10 @@ export function asState(v: unknown) {
     stoodIn: st.stoodIn === true,
     // The Pig Off on now, if any.
     pigOff: asPigOff(st.pigOff),
+    // Whether the game has in-game items (none from an app that doesn't
+    // know them), and the items used this round.
+    items: st.items === true,
+    plays: asPlays(st.plays),
     stageStartedAt: asTime(st.stageStartedAt),
     savedAt: asTime(st.savedAt),
     // When the clock stopped: the keeper went off screen, saving the game

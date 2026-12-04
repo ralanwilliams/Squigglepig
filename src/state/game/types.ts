@@ -2,6 +2,8 @@ import type { Avatar } from '../../avatar/avatar';
 import type { Entry, RoomMode } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Prev, Rules } from '../rules';
 import type { PigOff } from '../wire';
+import type { Ask, Play } from '../../items/plays';
+import type { Refusal } from '../../items/rules';
 
 export type ConnStatus = 'connecting' | 'connected' | 'error';
 
@@ -15,6 +17,10 @@ export const sameTurn = (a: Turn | null, b: Turn | null) =>
 // A turn this player handed in: whether it has come back from the channel,
 // and how many times it has been sent (turns.ts handIn).
 export type Handed = Turn & { cell: Cell; echoed: boolean; tries: number };
+
+// An ask to use an item that the keeper (or this phone, first) turned away,
+// and why (src/items/rules.ts), for the screen to say so.
+export type Refused = { ask: Ask; why: Refusal };
 
 // How enterRoom went, and what to tell the player when it didn't (messages.ts
 // entryMessage).
@@ -88,6 +94,14 @@ export type Game = {
   // clock doesn't run out until it has (Countdown `hold`), since its deadline
   // may be about to move.
   resuming: boolean;
+  // In-game items (src/items): whether this game has them (every player's app
+  // knows them: ../rules gameHasItems); the items used this round, as the
+  // keeper allowed them; this player's ask to use one, while it's on its way;
+  // and the last ask turned away, with why.
+  itemsOn: boolean;
+  plays: Play[];
+  asking: Ask | null;
+  refused: Refused | null;
   // Actions
   enterRoom: (room: string | null, username: string, how?: EnterHow) => Promise<EntryStatus>;
   // Back to the room's screen from elsewhere in the app (Home's Back to room).
@@ -102,6 +116,10 @@ export type Game = {
   startGame: (target: number) => void;
   submitCell: (data: string, forTurn?: Turn | null, closing?: boolean) => void;
   passTurn: (forTurn?: Turn | null) => void;
+  // Ask to use an item this player holds (its id), thrown `at` another player
+  // for one aimed at one player. It's used up once the keeper allows it
+  // (./items.ts).
+  playItem: (item: string, at?: string) => void;
   vote: (correct: boolean) => void;
   // The Pig Off on now (../rules), or null; when its attempt started on this
   // phone's clock (its screen works out from this where it is: the

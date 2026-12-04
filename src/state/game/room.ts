@@ -186,6 +186,8 @@ export function installRoom(e: Engine) {
     reopenTimerRef.current = null;
     e.forgetTurns();
     e.forgetDocks();
+    e.forgetPlays();
+    e.allowItems(false);
     heldRef.current = null;
     dueRef.current = { key: '', since: 0, acted: 0 };
     versionsRef.current = new Map();

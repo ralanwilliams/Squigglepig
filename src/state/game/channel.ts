@@ -5,6 +5,7 @@ import { cleanAvatar, type Avatar } from '../../avatar/avatar';
 import { cleanName } from '../../lib/text';
 import { showToast } from '../../components/Toast';
 import { PACK } from '../../arcade/games/memory/pack';
+import { verdictForPlay } from '../../items/plays';
 import {
   MIN_PLAYERS,
   ROUND_FLOW,
@@ -24,6 +25,7 @@ import {
   type Verdict,
 } from '../rules';
 import {
+  asAsk,
   asCell,
   asCells,
   asChains,
@@ -34,6 +36,9 @@ import {
   asNames,
   asObj,
   asPackIndex,
+  asPlay,
+  asRefusal,
+  asReq,
   asRoster,
   asRound,
   asRulings,
@@ -155,8 +160,9 @@ export function installChannel(e: Engine) {
       const roster = asRoster(p.roster) ?? e.orderedNames();
       if (roster.length < MIN_PLAYERS) return;
       gameStartedAtRef.current = Date.now();
-      // The game's scoring rules: whoever started it says.
-      e.onToPrompts(t, asRules(asInt(p.rules, 1, 1000)), roster);
+      // The game's scoring rules, and whether it has in-game items (none
+      // from an app that doesn't know them): whoever started it says.
+      e.onToPrompts(t, asRules(asInt(p.rules, 1, 1000)), roster, p.items === true);
     });
     // A two-player game (../rules Two player), only in a two-player room. One
     // that names a game this app doesn't have yet says so, and stays put.
@@ -229,6 +235,20 @@ export function installChannel(e: Engine) {
       if (fits('pigoff-result', verdictForPigOffTurn(position(), attempt, asRound(p.round)))) {
         e.onPigOffResult(asMatches(p.matches), asDrawings(p.drawings), cleanName(p.winner));
       }
+    });
+    // In-game items (./items.ts): a player asks to use one, the keeper
+    // allows it (to everyone) or turns it away (to the player).
+    on('use-item', (p) => {
+      const ask = asAsk(p);
+      if (ask && fits('use-item', verdictForPlay(position(), ask.round, ask.stage))) e.onAsk(ask);
+    });
+    on('item', (p) => {
+      const play = asPlay(p);
+      if (play && fits('item', verdictForPlay(position(), play.round, play.stage))) e.onPlay(play);
+    });
+    on('item-refused', (p) => {
+      const why = asRefusal(p.why);
+      if (why) e.onRefused(cleanName(p.to), asReq(p.req), why);
     });
     on('game-over', (p) => {
       if (fits('game-over', verdictForGameOver(position(), asRound(p.round)))) e.onGameOver();

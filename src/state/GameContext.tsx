@@ -6,6 +6,8 @@ import { registerForPush } from '../lib/push';
 import { savePendingLeave, takePendingLeave } from '../lib/session';
 import { useBackGuard } from '../lib/backGuard';
 import { useMyAvatar, type Avatar } from '../avatar/avatar';
+import { useInventory } from '../rewards/inventory';
+import type { Ask, Play } from '../items/plays';
 import { holdsBack, isRoomScreen } from './nav';
 import { newGameBrush } from './brush';
 import type { Chain, Phase, Prev, Rules } from './rules';
@@ -22,10 +24,11 @@ import { installRounds } from './game/rounds';
 import { installReveal } from './game/reveal';
 import { installPigOff } from './game/pigOff';
 import { installDuel } from './game/duel';
+import { installItems } from './game/items';
 import { installChannel, listenForDev } from './game/channel';
 import { installRoom } from './game/room';
 import { deriveView } from './game/view';
-import type { ConnStatus, Game, Turn } from './game/types';
+import type { ConnStatus, Game, Refused, Turn } from './game/types';
 
 // The game's rules live in ./rules (tested on their own), and the live game
 // in ./game (one file per concern); the screens take what they need of them
@@ -35,7 +38,7 @@ export { MAX_PLAYERS, MIN_PLAYERS, isBlankCell, isEmptyTurn, maxPlayers, minPlay
 export type { Cell, Chain, Phase, Prev, Rules } from './rules';
 export type { PigOff } from './wire';
 export { entryMessage } from './game/messages';
-export type { ConnStatus, EntryStatus, Game, Turn } from './game/types';
+export type { ConnStatus, EntryStatus, Game, Refused, Turn } from './game/types';
 
 const GameCtx = createContext<Game | null>(null);
 
@@ -89,6 +92,12 @@ export function useGame(): Game {
  * leader judges the reveal (awards points) when a chain's owner can't
  * (./game/reveal.ts). It is independent of the host.
  *
+ * IN-GAME ITEMS (./game/items.ts, src/items) go through the keeper too: a
+ * player asks to use one, the keeper allows it (to everyone) or turns it
+ * away (to the player), and the item is used up on the player's phone only
+ * once it hears the yes. A game has items only if every player's app knows
+ * them (./rules gameHasItems).
+ *
  * The provider itself only holds what the screens see (React state), and
  * hands the game's engine (./game/engine.ts) the app's comings and goings.
  */
@@ -125,8 +134,13 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [rules, setRules] = useState<Rules>(1);
   const [dockedAt, setDockedAt] = useState<Record<string, string>>({});
   const [mode, setRoomMode] = useState<RoomMode>('party');
+  const [itemsOn, setItemsOn] = useState(false);
+  const [plays, setPlays] = useState<Play[]>([]);
+  const [asking, setAsking] = useState<Ask | null>(null);
+  const [refused, setRefused] = useState<Refused | null>(null);
 
   const myAvatar = useMyAvatar();
+  const { count, spend } = useInventory();
   const pathname = usePathname();
 
   // The live game, made once: the setters above never change.
@@ -163,6 +177,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setRules,
         setDockedAt,
         setRoomMode,
+        setItemsOn,
+        setPlays,
+        setAsking,
+        setRefused,
       },
       pathname,
       myAvatar,
@@ -179,6 +197,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       installReveal,
       installPigOff,
       installDuel,
+      installItems,
       installChannel,
       installRoom,
     ]) {
@@ -187,8 +206,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     engineRef.current = e;
   }
   const e = engineRef.current;
-  // This player's own pig, as their presence sends it.
+  // This player's own pig, as their presence sends it, and the items they
+  // hold, one used up as the keeper allows it (./game/items.ts).
   e.myAvatarRef.current = myAvatar;
+  e.inventoryRef.current = { count, spend };
 
   // Where the player is, for getting around (./game/navigation.ts), and the
   // room's screen as they left it, for Back to room.
@@ -311,6 +332,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         turnEndsAt,
         stillWorking: view.stillWorking,
         resuming,
+        itemsOn,
+        plays,
+        asking,
+        refused,
         enterRoom: e.enterRoom,
         returnToRoom: e.returnToRoom,
         askToLeave: e.askToLeave,
@@ -319,6 +344,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         startGame: e.startGame,
         submitCell: e.submitCell,
         passTurn: e.passTurn,
+        playItem: e.playItem,
         vote: e.vote,
         pigOff,
         stageStart,

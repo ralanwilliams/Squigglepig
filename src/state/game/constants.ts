@@ -5,6 +5,9 @@
 // sent again, up to HAND_IN_TRIES times in all (turns.ts handIn).
 export const HAND_IN_RETRY_MS = 4000;
 export const HAND_IN_TRIES = 3;
+// An ask to use an item that the keeper hasn't answered after this long is
+// sent again, for as long as its stage lasts (items.ts sendAsk).
+export const ITEM_RETRY_MS = 2500;
 // How long the judge's phone waits on an empty turn before marking it ✗, so a
 // turn being sent again (mend) can land first (reveal.ts maybeAutoRule).
 export const AUTO_RULE_MS = 2000;
