@@ -37,6 +37,10 @@ import { prizes } from './payout';
 // outfit or a speech bubble is put on at Your pig, where it's seen on the pig,
 // so there Dress your pig stands in for Use it. With nothing left to give, it
 // says so.
+//
+// An item is won again and again, up to as many as a player can carry: its
+// card has how many the player has already on a badge (RewardTile `held`),
+// picked it says what it does, and taken, how many they have now.
 
 // The tabs' names: the kinds', short enough for a tab (speech bubbles as Your pig has them).
 const TAB_LABELS: Partial<Record<Kind, string>> = { bubble: 'Bubbles' };
@@ -45,7 +49,7 @@ const toChoose: TierCount = (_, total) => ({ text: `${total} to choose from`, sp
 export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain: () => void; onDone: () => void }) {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { owned, held, grant, uses } = useInventory();
+  const { owned, held, grant, uses, count } = useInventory();
   const putToUse = useChoose();
   // Drawn once: what's on offer doesn't change as the screen re-renders, or
   // when the prize taken joins what's owned.
@@ -76,14 +80,20 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
     const wearable = KINDS[taken.kind].pick === 'one' && !taken.soon && !!home && home.path !== '/pig';
     const inUse = uses(taken.id);
     const use = () => putToUse(taken.kind, taken.id);
+    const n = count(taken.id);
     return (
       <Screen>
         <View style={[styles.center, { transform: [{ scale: 1.5 }] }]}>
           {/* Not tappable here (Use it is the button), so it says so itself. */}
-          <RewardTile reward={taken} owned chosen={inUse} status={inUse ? 'In use' : 'New!'} />
+          <RewardTile reward={taken} owned chosen={inUse} status={inUse ? 'In use' : 'New!'} held={n} />
         </View>
         <>
-          <Heading>{taken.label} is in your rewards.</Heading>
+          <Heading>
+            {taken.kind !== 'item'
+              ? `${taken.label} is in your rewards.`
+              : `${taken.label} is in your items.${n > 1 ? ` You have ${n}.` : ''}`}
+          </Heading>
+          {taken.kind === 'item' ? <Hint>{taken.does}</Hint> : null}
           {wearable && !inUse ? <PigButton name="Use it" onPress={use} /> : null}
           {home ? <PigButton name={home.go} onPress={() => openOverHome(home.path)} /> : null}
           {again}
@@ -124,7 +134,7 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
           {picked ? (
             <View style={[styles.center, { minHeight: ui.sp(172) }]}>
               <View style={{ transform: [{ scale: 1.5 }] }}>
-                <RewardTile reward={picked} owned status="Your pick" />
+                <RewardTile reward={picked} owned status="Your pick" held={count(picked.id)} />
               </View>
             </View>
           ) : (
@@ -136,6 +146,7 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
               </View>
             </View>
           )}
+          {picked?.kind === 'item' ? <Hint>{picked.does}</Hint> : null}
           <PigButton name={picked ? `Take ${picked.label}` : 'Take it'} onPress={() => picked && take(picked)} disabled={!picked} />
         </View>
       }
@@ -164,7 +175,17 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
                     tier: r.tier,
                     owned: true,
                     render: (size) => (
-                      <RewardTile reward={r} owned chosen={on} status={on ? 'Your pick' : 'Tap to pick'} onPress={() => setPicked(r)} compact inset {...size} />
+                      <RewardTile
+                        reward={r}
+                        owned
+                        chosen={on}
+                        status={on ? 'Your pick' : 'Tap to pick'}
+                        held={count(r.id)}
+                        onPress={() => setPicked(r)}
+                        compact
+                        inset
+                        {...size}
+                      />
                     ),
                   };
                 }),

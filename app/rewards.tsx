@@ -6,6 +6,7 @@ import { Glyph } from '../src/components/Glyph';
 import { Switch } from '../src/components/Switch';
 import { Logo } from '../src/components/Logo';
 import { DrawingBoard, useDrawingStore } from '../src/components/DrawingBoard';
+import { ItemDetail } from '../src/items/ItemDetail';
 import { IMAGES } from '../src/assets/assets';
 import { RewardTile } from '../src/rewards/RewardTile';
 import { FolderTabs } from '../src/components/FolderTabs';
@@ -21,8 +22,8 @@ import { FONT_CAP, useUi, type Ui } from '../src/theme/responsive';
 // Rewards, from the menu drawer (src/components/MenuDrawer.tsx): what there
 // is to win (src/rewards/catalog.ts) and which of it this player owns
 // (src/rewards/inventory.tsx), one group of kinds at a time (catalog GROUPS:
-// Art supplies, Themes; ?group= from the menu row), untitled: the menu row
-// says which, and the ☰ goes to another. The art pane shows the group's
+// Art supplies, Themes, Items; ?group= from the menu row), untitled: the menu
+// row says which, and the ☰ goes to another. The art pane shows the group's
 // rewards at work (catalog GROUPS `show`); the rail has folder tabs down its
 // left, one per kind of reward with how many of it are won, the first open,
 // and the open one's card the rail's whole height (FolderTabs): that kind's
@@ -40,6 +41,12 @@ import { FONT_CAP, useUi, type Ui } from '../src/theme/responsive';
 // theme showing and the player's own look). Using a theme puts it on the pig
 // at once.
 //
+// Items has one item at a time, large, with what it does, when it can be
+// used and how many the player has (ItemDetail): the one whose card was
+// tapped, which is ringed; until one is, the first the player has, or the
+// first of all. An item's card has how many the player has on a badge in its
+// corner, and one they have none of is dimmed (RewardTile `held`).
+//
 // Of a kind the player picks one of (a theme), tapping an owned card puts it
 // to use; the kind's default (Classic) leads the grid once there's anything
 // to choose instead of it. Birthdays and holidays show over a chosen theme
@@ -56,7 +63,7 @@ export default function Rewards() {
   const ui = useUi();
   const theme = useTheme();
   const styles = useThemedStyles(makeStyles);
-  const { owns, grant, reset, chosen } = useInventory();
+  const { owns, grant, reset, chosen, count } = useInventory();
   const putToUse = useChoose();
   const group = groupOf(useLocalSearchParams<{ group?: string }>().group);
   const kinds = kindsOf(group);
@@ -70,6 +77,11 @@ export default function Rewards() {
   const show = GROUPS[group].show;
   // The drawing's kept here, so it lasts through the phone turning.
   const drawing = useDrawingStore();
+  // On Items, tapping a card shows it in the art pane: the item shown.
+  const tapToShow = show === 'item';
+  const [tapped, setTapped] = useState<string | null>(null);
+  const items = rewardsOf('item');
+  const shown = items.find((r) => r.id === tapped) ?? items.find((r) => owns(r.id)) ?? items[0];
 
   // One kind's cards, each with its tier (Classic is Free), for TierPages to
   // lay out at the size it gives them.
@@ -97,8 +109,9 @@ export default function Rewards() {
           <RewardTile
             reward={r}
             owned={owned}
-            chosen={usable && used(isNone(r) ? null : r.id)}
-            onPress={usable ? () => use(isNone(r) ? null : r.id) : undefined}
+            chosen={usable ? used(isNone(r) ? null : r.id) : tapToShow && r.id === shown?.id}
+            onPress={usable ? () => use(isNone(r) ? null : r.id) : tapToShow ? () => setTapped(r.id) : undefined}
+            held={count(r.id)}
             compact
             inset
             {...size}
@@ -131,7 +144,8 @@ export default function Rewards() {
   const tabs = kinds.map((k) => {
     const total = rewardsOf(k).length;
     const owned = rewardsOf(k).filter((r) => owns(r.id)).length;
-    return { key: k, label: KINDS[k].label, count: { text: `${owned} / ${total}`, spoken: `${owned} of ${total} unlocked` } };
+    const has = k === 'item' ? 'held' : 'unlocked'; // an item is used up, so it's held, not unlocked
+    return { key: k, label: KINDS[k].label, count: { text: `${owned} / ${total}`, spoken: `${owned} of ${total} ${has}` } };
   });
 
   const dev = __DEV__ ? (
@@ -141,10 +155,21 @@ export default function Rewards() {
     </View>
   ) : null;
 
+  const focus =
+    show === 'canvas' ? (
+      <DrawingBoard store={drawing} />
+    ) : tapToShow && shown ? (
+      <ItemDetail item={shown} held={count(shown.id)} />
+    ) : (
+      <Logo source={IMAGES.home} />
+    );
+
   return (
     <Stage
       menu
-      focus={show === 'canvas' ? <DrawingBoard store={drawing} /> : <Logo source={IMAGES.home} />}
+      focus={focus}
+      // An item's words wrap to more lines or fewer, so its pane fits them.
+      fitFocus={tapToShow}
       actionsFill
       actions={
         <>

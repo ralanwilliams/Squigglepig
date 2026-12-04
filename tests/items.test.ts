@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EFFECTS, ITEMS, clock } from '../src/items/catalog';
-import { KINDS, REWARDS, homeOf, isItem, rewardById, rewardsOf, type Kind } from '../src/rewards/catalog';
+import { KINDS, REWARDS, groupOf, homeOf, isItem, rewardById, rewardsOf, type Kind } from '../src/rewards/catalog';
 import { prizes } from '../src/arcade/payout';
 
 const ids = (list: { id: string }[]) => list.map((r) => r.id).sort();
@@ -69,9 +69,10 @@ describe('the in-game items', () => {
     for (const { id, effect } of ITEMS) assert.ok(EFFECTS[effect.type].stages.length > 0, id);
   });
 
-  test('have nowhere to be seen yet, so the payout sends no one anywhere; every other kind has its place', () => {
-    assert.equal(homeOf('item'), null);
-    for (const kind of Object.keys(KINDS) as Kind[]) if (kind !== 'item') assert.ok(homeOf(kind), kind);
+  test('are kept on a Rewards screen of their own, the payout’s button going there; every kind has its place', () => {
+    assert.deepEqual(homeOf('item'), { path: '/rewards?group=item', go: 'See your items' });
+    assert.equal(groupOf('item'), 'item');
+    for (const kind of Object.keys(KINDS) as Kind[]) assert.ok(homeOf(kind), kind);
     assert.equal(homeOf('outfit')?.path, '/pig');
     assert.equal(homeOf('brush')?.path, '/rewards?group=art');
   });

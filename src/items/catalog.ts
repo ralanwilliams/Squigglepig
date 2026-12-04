@@ -67,7 +67,8 @@ export type Item = {
 type Details = Pick<Item, 'label' | 'short' | 'aim' | 'effect' | 'does'>;
 
 const MINUS = '−'; // a true minus sign, the width of the plus
-const signed = (n: number) => (n > 0 ? '+' : MINUS) + Math.abs(n);
+// A number of seconds with its sign: +15, −30.
+export const signed = (n: number) => (n > 0 ? '+' : MINUS) + Math.abs(n);
 const unit = (n: number) => (Math.abs(n) === 1 ? 'second' : 'seconds');
 const seconds = (n: number) => `${Math.abs(n)} ${unit(n)}`;
 
