@@ -123,6 +123,9 @@ export function mergeChains(have: Chain[], incoming: Chain[]): Chain[] {
 export const phaseForStage = (s: number): Phase => (s === 0 ? 'prompts' : s % 2 === 1 ? 'draw' : 'caption');
 
 // The phases a round is played in, turn by turn (the reveal comes after).
+// The stages each player works through against the clock: writing a
+// prompt, drawing, guessing.
+export type TurnPhase = Extract<Phase, 'prompts' | 'draw' | 'caption'>;
 export const isTurnPhase = (p: Phase) => p === 'prompts' || p === 'draw' || p === 'caption';
 
 // A game is on from the prompts to the last chain's reveal.

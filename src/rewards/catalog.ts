@@ -1,13 +1,16 @@
 import type { GlyphName } from '../components/Glyph';
+import { ITEMS, type Item } from '../items/catalog';
 
 // Everything a player can unlock, in one list. Rewards are earned by playing
 // solo, never bought: there is no currency and no store. Every reward's art
 // ships in the app; owning one only decides whether this player may USE it
 // (anyone can see a color, sticker or outfit someone else is using).
 //
-// Ownership is kept on the phone (inventory.tsx), by id. An id is saved in
-// AsyncStorage, so once a reward has shipped its id never changes; a label
-// can. Ids are `<kind>.<name>`.
+// Ownership is kept on the phone (inventory.tsx), by id: a reward is owned
+// once, for good, except an item, which is used up and won again, so the
+// player holds a count of it (held.ts). An id is saved in AsyncStorage, so
+// once a reward has shipped its id never changes; a label can. Ids are
+// `<kind>.<name>`.
 //
 // To add a reward, add a line to its kind's list below. To add a kind of
 // reward, add it to KINDS and give it a list (and a thumbnail in
@@ -25,7 +28,7 @@ export type Tier = 'common' | 'rare' | 'premium';
 //         inventory remembers the choice; `none` names the default, what
 //         shows with nothing chosen;
 //   any — every one owned is available at once (brush colors, sticker packs,
-//         tools), chosen in the moment.
+//         tools, items), chosen in the moment.
 // An outfit and a speech bubble dress the player's own pig: when they win a
 // game, everyone sees it on the scoreboard (a tie lines up every winner's
 // pig), saying what they wrote in the bubble (inventory.tsx bubbleText). No
@@ -40,6 +43,7 @@ export const KINDS = {
   outfit: { label: 'Outfits', glyph: 'hat', pick: 'one', none: 'No outfit' },
   bubble: { label: 'Speech bubbles', glyph: 'bubble', pick: 'one', none: 'No bubble' },
   celebration: { label: 'Celebrations', glyph: 'fireworks', pick: 'one', none: 'No celebration' },
+  item: { label: 'Items', glyph: 'itemBox', pick: 'any' },
 } as const satisfies Record<string, { label: string; glyph: GlyphName; pick: 'one' | 'any'; none?: string }>;
 
 export type Kind = keyof typeof KINDS;
@@ -65,17 +69,20 @@ export function groupOf(asked: string | string[] | undefined): Group {
   return typeof asked === 'string' && Object.prototype.hasOwnProperty.call(GROUPS, asked) ? (asked as Group) : 'art';
 }
 
-// Where a kind's rewards are kept: the Rewards screen for a GROUPS kind, else
-// Your pig, where outfits and speech bubbles are put on. `path` is the route
-// (the menu's Rewards rows, src/components/MenuDrawer.tsx) and `go` names a
-// button that opens it (the payout's, src/arcade/PayoutScreen.tsx).
+// Where a kind's rewards are kept: the Rewards screen for a GROUPS kind, or
+// Your pig for what's put on the pig there (ON_THE_PIG); null for a kind with
+// nowhere to be seen yet. `path` is the route (the menu's Rewards rows,
+// src/components/MenuDrawer.tsx) and `go` names a button that opens it (the
+// payout's, src/arcade/PayoutScreen.tsx).
 export type RewardsPath = '/pig' | `/rewards?group=${Group}`;
 
-export function homeOf(kind: Kind): { path: RewardsPath; go: string } {
+const ON_THE_PIG: readonly Kind[] = ['outfit', 'bubble', 'celebration'];
+
+export function homeOf(kind: Kind): { path: RewardsPath; go: string } | null {
   for (const group of Object.keys(GROUPS) as Group[]) {
     if ((GROUPS[group].kinds as readonly Kind[]).includes(kind)) return { path: `/rewards?group=${group}`, go: GROUPS[group].go };
   }
-  return { path: '/pig', go: 'Dress your pig' };
+  return ON_THE_PIG.includes(kind) ? { path: '/pig', go: 'Dress your pig' } : null;
 }
 
 // `soon` lists a reward before the feature that uses it is built: the Rewards
@@ -97,7 +104,8 @@ export type OutfitSlot = (typeof OUTFIT_SLOTS)[number];
 export type OutfitReward = Base & { kind: 'outfit'; slot: OutfitSlot };
 export type BubbleReward = Base & { kind: 'bubble' };
 export type CelebrationReward = Base & { kind: 'celebration' };
-export type Reward = ThemeReward | BrushReward | StickerReward | ToolReward | OutfitReward | BubbleReward | CelebrationReward;
+export type ItemReward = Item & { kind: 'item' };
+export type Reward = ThemeReward | BrushReward | StickerReward | ToolReward | OutfitReward | BubbleReward | CelebrationReward | ItemReward;
 
 // The most a pig's speech bubble may say, in characters: about what fits on
 // one line of the bubble on the scoreboard (the same cap as a name on the
@@ -216,11 +224,16 @@ export const REWARDS: Reward[] = [
   ...tag<OutfitReward>('outfit', OUTFITS),
   ...tag<BubbleReward>('bubble', BUBBLES),
   ...tag<CelebrationReward>('celebration', CELEBRATIONS),
+  // One-time things to use in a multiplayer game, listed in src/items/catalog.ts.
+  ...tag<ItemReward>('item', ITEMS),
 ];
 
 const BY_ID = new Map(REWARDS.map((r) => [r.id, r]));
 
 export const rewardById = (id: string): Reward | undefined => BY_ID.get(id);
+
+// Whether an id is an item the catalog knows: one held by the count, not owned.
+export const isItem = (id: string) => rewardById(id)?.kind === 'item';
 
 // An outfit's slot, or undefined for an id that isn't an outfit.
 export const slotOf = (id: string): OutfitSlot | undefined => {

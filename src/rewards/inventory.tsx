@@ -1,10 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { BUBBLE_MAX, KINDS, oneEach, rewardById, slotOf, type Kind } from './catalog';
+import { BUBBLE_MAX, KINDS, isItem, oneEach, rewardById, slotOf, type Kind } from './catalog';
+import { NONE, countOf, giveOne, readHeld, spendOne, type Held } from './held';
+import { canGive } from './have';
 import { cleanText } from '../lib/text';
 
 // What this player has won (src/rewards/catalog.ts): the ids of the rewards
-// they own; for each kind that is picked one at a time (a theme, a bubble),
+// they own; how many of each item they hold (./held.ts), as items are used
+// up; for each kind that is picked one at a time (a theme, a bubble),
 // the one they chose; the outfits their pig has on, one per slot (a hat,
 // sunglasses and a bow tie at once); the parts of themes they've put on their
 // pig, and the parts of the showing theme they've taken off
@@ -15,8 +18,9 @@ import { cleanText } from '../lib/text';
 //
 // It lives only on this phone (or in this browser): there are no accounts,
 // so rewards don't follow a player to another device and go with the app's
-// data. Fine for cosmetics. An id the catalog doesn't list (from a newer
-// version of the app) is kept in storage but otherwise ignored.
+// data. Fine for what's won by playing: cosmetics, and items, which are won
+// again. An id the catalog doesn't list (from a newer version of the app) is
+// kept in storage but otherwise ignored.
 
 const KEY = 'squigglepig.inventory';
 const VERSION = 1; // saved with the data, for any future change of shape
@@ -25,6 +29,7 @@ const VERSION = 1; // saved with the data, for any future change of shape
 // part taken off one theme stays on another; `parts` has one per part.
 type State = {
   owned: ReadonlySet<string>;
+  held: Held;
   chosen: Partial<Record<Kind, string>>;
   worn: string[];
   parts: string[];
@@ -33,7 +38,7 @@ type State = {
   balloonText: string;
 };
 
-const EMPTY: State = { owned: new Set(), chosen: {}, worn: [], parts: [], hidden: [], bubbleText: '', balloonText: '' };
+const EMPTY: State = { owned: new Set(), held: NONE, chosen: {}, worn: [], parts: [], hidden: [], bubbleText: '', balloonText: '' };
 
 const keyOf = (part: string) => part.slice(part.indexOf(':') + 1);
 
@@ -63,18 +68,28 @@ function parse(raw: string | null): State {
     const hidden = strings(saved?.hidden);
     const bubbleText = typeof saved?.bubbleText === 'string' ? cleanBubbleText(saved.bubbleText) : '';
     const balloonText = typeof saved?.balloonText === 'string' ? cleanBubbleText(saved.balloonText) : '';
-    return { owned, chosen, worn, parts, hidden, bubbleText, balloonText };
+    return { owned, held: readHeld(saved?.held), chosen, worn, parts, hidden, bubbleText, balloonText };
   } catch {
     return EMPTY;
   }
 }
 
 type InventoryCtx = {
+  // The rewards owned for good: every kind but items, which are counted
+  // (`held`, ./held.ts). Together, what the payout offers from (./have.ts).
   owned: ReadonlySet<string>;
+  held: Held;
+  // Whether the player has a reward: owns it, or holds at least one of an item.
   owns: (id: string) => boolean;
-  // Give the player a reward. False if they already had it or the catalog
-  // doesn't know the id.
+  // Give the player a reward: one more of an item, else the reward to own.
+  // False if they can't be given it (./have.ts canGive): the catalog doesn't
+  // know the id, they already own it, or they hold as many of the item as
+  // anyone can.
   grant: (id: string) => boolean;
+  // How many of an item the player holds.
+  count: (id: string) => number;
+  // Use one of an item up. False if the player holds none.
+  spend: (id: string) => boolean;
   // The reward chosen for a pick-one kind, if the player still owns it.
   // Outfits are worn rather than chosen: see `worn`.
   chosen: (kind: Kind) => string | null;
@@ -140,6 +155,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       JSON.stringify({
         v: VERSION,
         owned: [...next.owned],
+        held: next.held,
         chosen: next.chosen,
         worn: next.worn,
         parts: next.parts,
@@ -153,9 +169,20 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const grant = useCallback(
     (id: string) => {
       const s = latest.current;
-      if (s.owned.has(id) || !rewardById(id)) return false;
-      commit({ ...s, owned: new Set(s.owned).add(id) });
+      if (!canGive(s, id)) return false;
+      if (isItem(id)) commit({ ...s, held: giveOne(s.held, id) ?? s.held });
+      else commit({ ...s, owned: new Set(s.owned).add(id) });
       return true;
+    },
+    [commit]
+  );
+
+  const spend = useCallback(
+    (id: string) => {
+      const s = latest.current;
+      const held = spendOne(s.held, id);
+      if (held) commit({ ...s, held });
+      return !!held;
     },
     [commit]
   );
@@ -240,8 +267,11 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<InventoryCtx>(
     () => ({
       owned: state.owned,
-      owns: (id) => state.owned.has(id),
+      held: state.held,
+      owns: (id) => state.owned.has(id) || countOf(state.held, id) > 0,
       grant,
+      count: (id) => countOf(state.held, id),
+      spend,
       chosen: (kind) => {
         const id = state.chosen[kind];
         return id && state.owned.has(id) && rewardById(id) ? id : null;
@@ -265,7 +295,7 @@ export function InventoryProvider({ children }: { children: React.ReactNode }) {
       setBalloonText,
       reset,
     }),
-    [state, grant, choose, wear, setPart, showPart, resetLook, setBubbleText, setBalloonText, reset]
+    [state, grant, spend, choose, wear, setPart, showPart, resetLook, setBubbleText, setBalloonText, reset]
   );
 
   return <Ctx.Provider value={value}>{loaded ? children : null}</Ctx.Provider>;
