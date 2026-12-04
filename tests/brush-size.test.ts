@@ -59,9 +59,9 @@ describe('Brush size is a premium prize', () => {
   });
 
   test('winning all 10 offers it', () => {
-    assert.ok(prizes('premium', new Set(), false).list.some((r) => r.id === BRUSH_SIZE));
+    assert.ok(prizes('premium', { owned: new Set(), held: {} }, false).list.some((r) => r.id === BRUSH_SIZE));
     // Every premium reward but one owned: the offer is the one left, Brush size.
     const others = new Set(REWARDS.filter((r) => r.tier === 'premium' && r.id !== BRUSH_SIZE).map((r) => r.id));
-    assert.deepEqual(prizes('premium', others, false).list.map((r) => r.id), [BRUSH_SIZE]);
+    assert.deepEqual(prizes('premium', { owned: others, held: {} }, false).list.map((r) => r.id), [BRUSH_SIZE]);
   });
 });

@@ -45,11 +45,11 @@ const toChoose: TierCount = (_, total) => ({ text: `${total} to choose from`, sp
 export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain: () => void; onDone: () => void }) {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { owned, grant, uses } = useInventory();
+  const { owned, held, grant, uses } = useInventory();
   const putToUse = useChoose();
   // Drawn once: what's on offer doesn't change as the screen re-renders, or
   // when the prize taken joins what's owned.
-  const [{ tier, list }] = useState(() => prizes(prize, owned));
+  const [{ tier, list }] = useState(() => prizes(prize, { owned, held }));
   const [picked, setPicked] = useState<Reward | null>(null);
   const [taken, setTaken] = useState<Reward | null>(null);
   const kinds = (Object.keys(KINDS) as Kind[]).filter((k) => list.some((r) => r.kind === k));
@@ -73,7 +73,7 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
 
   if (taken) {
     const home = homeOf(taken.kind);
-    const wearable = KINDS[taken.kind].pick === 'one' && !taken.soon && home.path !== '/pig';
+    const wearable = KINDS[taken.kind].pick === 'one' && !taken.soon && !!home && home.path !== '/pig';
     const inUse = uses(taken.id);
     const use = () => putToUse(taken.kind, taken.id);
     return (
@@ -85,7 +85,7 @@ export function PayoutScreen({ prize, onAgain, onDone }: { prize: Prize; onAgain
         <>
           <Heading>{taken.label} is in your rewards.</Heading>
           {wearable && !inUse ? <PigButton name="Use it" onPress={use} /> : null}
-          <PigButton name={home.go} onPress={() => openOverHome(home.path)} />
+          {home ? <PigButton name={home.go} onPress={() => openOverHome(home.path)} /> : null}
           {again}
           {done}
           <Hint>
