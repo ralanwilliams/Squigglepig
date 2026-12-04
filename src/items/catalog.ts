@@ -24,7 +24,8 @@ import type { TurnPhase } from '../state/rules';
 // given another (src/rewards/held.ts giveOne).
 export const CARRY = 5;
 
-export type Aim = 'self' | 'one' | 'all';
+export const AIMS = ['self', 'one', 'all'] as const;
+export type Aim = (typeof AIMS)[number];
 
 // What an item does to whoever it's aimed at:
 //   time        — their clock this stage: + adds seconds, − takes them away;
@@ -117,3 +118,6 @@ export const ITEMS: Item[] = [
   { id: 'item.plus30', tier: 'premium', ...clock(30), soon: true },
   { id: 'item.minus30', tier: 'premium', ...clock(-30), soon: true },
 ];
+
+// The item with this id, if there is one.
+export const itemById = (id: string): Item | undefined => ITEMS.find((i) => i.id === id);

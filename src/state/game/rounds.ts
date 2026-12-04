@@ -1,6 +1,16 @@
 import { endGameOnServer, nudge, startGameOnServer } from '../../lib/rooms';
 import { showToast } from '../../components/Toast';
-import { MIN_PLAYERS, PROTOCOL, gameRules, minPlayers, outdatedPlayers, tiedLeaders, type Cell, type Rules } from '../rules';
+import {
+  MIN_PLAYERS,
+  PROTOCOL,
+  gameHasItems,
+  gameRules,
+  minPlayers,
+  outdatedPlayers,
+  tiedLeaders,
+  type Cell,
+  type Rules,
+} from '../rules';
 import type { Engine, EngineFns } from './engine';
 
 // ---- Games and rounds (the keeper emits, everyone reacts) ----
@@ -71,11 +81,15 @@ export function installRounds(e: Engine) {
 
   // ---- Broadcast handlers (fire on every client, including the sender) ----
   // Any new game, party or two-player (./duel.ts): the last one's scores,
-  // chains, Pig Off and players are forgotten, to the points to win `target`.
+  // chains, Pig Off, items used and players are forgotten, to the points to
+  // win `target`. It has no items unless whoever started it says so
+  // (onToPrompts).
   const beginNewGame = (target: number) => {
     targetRef.current = target;
     setTarget(target);
     e.forgetDocks();
+    e.forgetPlays();
+    e.allowItems(false);
     scoresRef.current = {};
     setScores({});
     chainsRef.current = [];
@@ -91,11 +105,12 @@ export function installRounds(e: Engine) {
   };
 
   // A new party game: round 0 starts at once, with the room's players as its
-  // roster (every phone has the same list).
-  const onToPrompts = (t: number, playedTo: Rules, roster: string[]) => {
+  // roster (every phone has the same list), with in-game items or without.
+  const onToPrompts = (t: number, playedTo: Rules, roster: string[], items: boolean) => {
     beginNewGame(t);
     rulesRef.current = playedTo;
     setRules(playedTo);
+    e.allowItems(items);
     onRound(0, roster, roster[0] ?? '');
   };
 
@@ -107,6 +122,7 @@ export function installRounds(e: Engine) {
     setRound(r);
     e.forgetTurns();
     e.forgetDocks();
+    e.forgetPlays();
     rosterRef.current = roster;
     setRoster(roster);
     e.addGameNames(roster);
@@ -157,9 +173,11 @@ export function installRounds(e: Engine) {
       if (mode === 'two') {
         e.sendDuel(target);
       } else {
-        // The scoring rules every phone in the game knows (../rules gameRules).
+        // The scoring rules every phone in the game knows (../rules
+        // gameRules), and whether they all know in-game items.
         const rules = gameRules(membersRef.current, versionsRef.current);
-        e.send('to-prompts', { target, rules, roster: e.orderedNames(), v: PROTOCOL });
+        const items = gameHasItems(membersRef.current, versionsRef.current);
+        e.send('to-prompts', { target, rules, items, roster: e.orderedNames(), v: PROTOCOL });
       }
       // Anyone away is told it's started, to come back and write their
       // prompt. Not in a two-player game, which has no prompts: there the

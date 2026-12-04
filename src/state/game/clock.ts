@@ -75,6 +75,8 @@ export function installClock(e: Engine) {
     startClock(remaining + HOST_GRACE, forceFor(p));
   };
 
+  // A new stage, of any phase. An ask to use an item still on its way from
+  // the last one has had no yes, and is over (./items.ts settleAsk).
   const beginStage = (p: Phase) => {
     phaseRef.current = p;
     setPhase(p);
@@ -83,6 +85,7 @@ export function installClock(e: Engine) {
     setEndsAt(stageStartedAtRef.current + durationFor(p) * 1000);
     armForCurrentStage(true);
     e.armJudgeWait();
+    e.settleAsk();
   };
 
   // When the stage on screen runs out, on this phone's clock; noted against

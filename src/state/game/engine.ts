@@ -5,7 +5,9 @@ import type { Avatar } from '../../avatar/avatar';
 import type { ClosedReason, Member, RoomMode, RoomPhase } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Presence, Prev, Rules } from '../rules';
 import type { GameState, PigOff } from '../wire';
-import type { ConnStatus, EnterHow, EntryStatus, Handed, Turn } from './types';
+import type { Ask, Play } from '../../items/plays';
+import type { Refusal } from '../../items/rules';
+import type { ConnStatus, EnterHow, EntryStatus, Handed, Refused, Turn } from './types';
 
 /**
  * The live game on this phone, as one object shared by the modules in this
@@ -29,6 +31,9 @@ type Timer = ReturnType<typeof setTimeout>;
 type Setter<T> = Dispatch<SetStateAction<T>>;
 
 const ref = <T,>(current: T): Ref<T> => ({ current });
+
+// The items this player holds, on this phone (src/rewards/inventory.tsx).
+export type Inventory = { count: (id: string) => number; spend: (id: string) => boolean };
 
 function createRefs(path: string, avatar: Avatar) {
   return {
@@ -145,6 +150,18 @@ function createRefs(path: string, avatar: Avatar) {
     // The pack's drawings used in this game's Pig Offs so far, so a replay gets a new one.
     pigOffUsedRef: ref<number[]>([]),
 
+    // ---- In-game items (./items.ts) ----
+    // Whether this game has them: whoever started it said (../rules gameHasItems).
+    itemsOnRef: ref(false),
+    // The items used this round, as the keeper allowed them (src/items/plays.ts).
+    playsRef: ref<Play[]>([]),
+    // This player's ask to use one, until the keeper answers or its stage ends,
+    // and the timer that asks again if no answer comes.
+    askRef: ref<{ ask: Ask; timer: Timer | null } | null>(null),
+    // The items this player holds. GameProvider keeps it current; one is used
+    // up once the keeper has allowed it.
+    inventoryRef: ref<Inventory>({ count: () => 0, spend: () => false }),
+
     // ---- Getting around ----
     pathRef: ref(path),
     // The room's screen as the game last put it (or the player left it), for
@@ -184,6 +201,10 @@ export type Setters = {
   setRules: Setter<Rules>;
   setDockedAt: Setter<Record<string, string>>;
   setRoomMode: Setter<RoomMode>;
+  setItemsOn: Setter<boolean>;
+  setPlays: Setter<Play[]>;
+  setAsking: Setter<Ask | null>;
+  setRefused: Setter<Refused | null>;
 };
 
 // The whole game as this phone has it (sync.ts buildState): what the keeper
@@ -205,6 +226,8 @@ export type Snapshot = {
   dockedAt: Record<string, string>;
   stoodIn: boolean;
   pigOff: PigOff | null;
+  items: boolean;
+  plays: Play[];
   stageStartedAt: number;
   savedAt: number;
 };
@@ -271,7 +294,7 @@ export type EngineFns = {
   endGame: (round: number) => void;
   finishRound: () => void;
   beginNewGame: (target: number) => void;
-  onToPrompts: (t: number, playedTo: Rules, roster: string[]) => void;
+  onToPrompts: (t: number, playedTo: Rules, roster: string[], items: boolean) => void;
   onRound: (r: number, roster: string[], lead: string) => void;
   onGameOver: () => void;
   startGame: (t: number) => Promise<void>;
@@ -298,6 +321,15 @@ export type EngineFns = {
   pigOffTimeUp: () => void;
   submitPigOff: (strokes: string[]) => void;
   devTieWith: ((name: string) => Promise<void>) | undefined;
+  // items.ts
+  allowItems: (on: boolean) => void;
+  forgetPlays: () => void;
+  takePlays: (incoming: Play[], sameRound: boolean) => void;
+  settleAsk: () => void;
+  playItem: (item: string, at?: string) => void;
+  onAsk: (ask: Ask) => void;
+  onPlay: (play: Play) => void;
+  onRefused: (to: string, req: string, why: Refusal) => void;
   // duel.ts
   inDuel: () => boolean;
   sendDuel: (target: number) => void;

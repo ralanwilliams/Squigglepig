@@ -41,6 +41,8 @@ export function installSync(e: Engine) {
     stoodInRef,
     pigOffRef,
     pigOffUsedRef,
+    itemsOnRef,
+    playsRef,
     stageStartedAtRef,
     lastChangeRef,
     advancedForRef,
@@ -150,6 +152,8 @@ export function installSync(e: Engine) {
     dockedAt: dockedAtRef.current,
     stoodIn: stoodInRef.current,
     pigOff: pigOffRef.current,
+    items: itemsOnRef.current,
+    plays: playsRef.current,
     stageStartedAt: stageStartedAtRef.current,
     savedAt: lastChangeRef.current,
   });
@@ -238,6 +242,11 @@ export function installSync(e: Engine) {
     if (st.pigOff && !pigOffUsedRef.current.includes(st.pigOff.entry)) pigOffUsedRef.current.push(st.pigOff.entry);
     advancedForRef.current = (st.stage ?? 0) - 1;
     if (p !== 'lobby' && p !== 'gameover') dbPhaseRef.current = 'playing';
+    // Whether the game has in-game items, and the round's plays: before the
+    // phone moves to the game's stage, which ends an ask of this player's
+    // still on its way (clock.ts beginStage), so a yes among them counts.
+    e.allowItems(st.items);
+    e.takePlays(st.plays, sameRound);
 
     if (same) {
       // Stay put (the clock is re-armed below).
