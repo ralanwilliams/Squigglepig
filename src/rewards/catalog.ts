@@ -49,17 +49,23 @@ export const KINDS = {
 export type Kind = keyof typeof KINDS;
 
 // The menu's Rewards rows that open a Rewards screen, each with just these
-// kinds' tabs (app/rewards.tsx ?group=), named in the menu by the label.
-// Outfits, speech bubbles and celebrations are the menu's third row, Your pig
-// (app/pig.tsx).
+// kinds' tabs (app/rewards.tsx ?group=), named in the menu by the label, with
+// the glyph beside it, in this order (src/components/MenuDrawer.tsx).
+// Outfits, speech bubbles and celebrations are on the Rewards row before
+// them, Your pig (app/pig.tsx).
 // `go` names a button that opens the screen (homeOf, below). `show` is what
 // fills the art pane, beside the cards: a drawing canvas to try out the
-// brushes and stickers won ('canvas'), or the home screen's pig, dressed as
-// it is now, to see a theme on the whole pig ('pig').
+// brushes and stickers won ('canvas'); the home screen's pig, dressed as it
+// is now, to see a theme on the whole pig ('pig'); or the item whose card was
+// tapped, large, with what it does and how many the player has ('item').
 export const GROUPS = {
-  art: { label: 'Art supplies', kinds: ['brush', 'sticker', 'tool'], go: 'See art supplies', show: 'canvas' },
-  theme: { label: 'Themes', kinds: ['theme'], go: 'See your themes', show: 'pig' },
-} as const satisfies Record<string, { label: string; kinds: readonly Kind[]; go: string; show: 'canvas' | 'pig' }>;
+  art: { label: 'Art supplies', glyph: 'brush', kinds: ['brush', 'sticker', 'tool'], go: 'See art supplies', show: 'canvas' },
+  theme: { label: 'Themes', glyph: 'palette', kinds: ['theme'], go: 'See your themes', show: 'pig' },
+  item: { label: 'Items', glyph: 'itemBox', kinds: ['item'], go: 'See your items', show: 'item' },
+} as const satisfies Record<
+  string,
+  { label: string; glyph: GlyphName; kinds: readonly Kind[]; go: string; show: 'canvas' | 'pig' | 'item' }
+>;
 
 export type Group = keyof typeof GROUPS;
 
@@ -70,10 +76,10 @@ export function groupOf(asked: string | string[] | undefined): Group {
 }
 
 // Where a kind's rewards are kept: the Rewards screen for a GROUPS kind, or
-// Your pig for what's put on the pig there (ON_THE_PIG); null for a kind with
-// nowhere to be seen yet. `path` is the route (the menu's Rewards rows,
-// src/components/MenuDrawer.tsx) and `go` names a button that opens it (the
-// payout's, src/arcade/PayoutScreen.tsx).
+// Your pig for what's put on the pig there (ON_THE_PIG); null for a kind
+// added with nowhere to be seen yet. `path` is the route (the menu's Rewards
+// rows, src/components/MenuDrawer.tsx) and `go` names a button that opens it
+// (the payout's, src/arcade/PayoutScreen.tsx).
 export type RewardsPath = '/pig' | `/rewards?group=${Group}`;
 
 const ON_THE_PIG: readonly Kind[] = ['outfit', 'bubble', 'celebration'];

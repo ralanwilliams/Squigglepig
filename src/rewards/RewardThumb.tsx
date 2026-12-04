@@ -10,6 +10,7 @@ import { PropArt } from '../components/SkinDecor';
 import { OUTFITS } from '../avatar/outfits';
 import { BUBBLES } from '../avatar/bubbles';
 import { STICKER_ART } from '../stickers/art';
+import { ItemArt } from '../items/ItemArt';
 import { BALLOON, BRUSH_SIZE, DISCO, DOVES, FIREWORKS, KINDS, RAVE, isNone, type Kind, type Reward } from './catalog';
 
 // A small picture of a reward, `size` dp square. A kind without a drawing of
@@ -142,6 +143,8 @@ const THUMBS: { [K in Kind]?: Thumb<K> } = {
         </Svg>
       </View>
     ) : null,
+  // An item's own picture, the same everywhere it's shown (src/items/ItemArt.tsx).
+  item: (r, size) => <ItemArt item={r} size={size} />,
 };
 
 export function RewardThumb({ reward, size }: { reward: Reward; size: number }) {

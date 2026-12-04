@@ -8,7 +8,7 @@ import { Switch } from './Switch';
 import { showToast } from './Toast';
 import { AppMark } from './AppMark';
 import { TextLink } from './TextLink';
-import { GROUPS, groupOf, type RewardsPath } from '../rewards/catalog';
+import { GROUPS, groupOf, type Group, type RewardsPath } from '../rewards/catalog';
 import { pushSupported, setNotificationsOn, useNotificationsOn } from '../lib/push';
 import { showWalkthrough } from '../lib/tutorial';
 import { dismissToHome, openOverHome } from '../lib/home';
@@ -38,9 +38,9 @@ const NATIVE = Platform.OS !== 'web';
 // dark-mode switches in the top-right (Stage already keeps both corners clear,
 // so nothing moves to make room). A screen asks for it with Stage's `menu`:
 // Home, Create Game, Join Game, the Lobby, Play Solo's game list, Your pig
-// and the Rewards screens (Art supplies, Themes). It slides a drawer in from
-// the left holding the About information: the app icon, name and version,
-// then the Support / Settings / Rewards groups, and pinned to the bottom the
+// and the Rewards screens (Art supplies, Themes, Items). It slides a drawer
+// in from the left holding the About information: the app icon, name and
+// version, then the Support / Settings / Rewards groups, and pinned to the bottom the
 // legal links (Privacy, Terms, Licenses) right over the copyright line, which
 // links to the developer's site. The drawer is painted with the screen's own palette
 // (background, text, link), so it follows light / dark mode like everything
@@ -54,7 +54,8 @@ const NATIVE = Platform.OS !== 'web';
 // turning it on opens the phone's Settings. (Seasonal themes is on the
 // Rewards screen's Themes tab, beside the theme cards.)
 // Rewards opens what the player has won, a group at a time (app/rewards.tsx:
-// Art supplies, Themes), and Your pig (app/pig.tsx), its outfits and bubbles.
+// a row for each of the catalog's GROUPS, Art supplies, Themes and Items), and
+// Your pig (app/pig.tsx), its outfits and bubbles.
 // Home, first and on every screen but Home itself, goes straight there,
 // however many screens are open over it (in a room, the player stays in it).
 // A row for the page already showing just closes the drawer. Where one of
@@ -210,8 +211,9 @@ function MenuDrawer({ open: visible, onClose }: { open: boolean; onClose: () => 
   ];
   const rewards: Row[] = [
     { icon: 'hat', label: 'Your pig', onPress: go('/pig'), trailing: 'chevron' },
-    { icon: 'brush', label: GROUPS.art.label, onPress: go('/rewards?group=art'), trailing: 'chevron' },
-    { icon: 'palette', label: GROUPS.theme.label, onPress: go('/rewards?group=theme'), trailing: 'chevron' },
+    ...(Object.keys(GROUPS) as Group[]).map(
+      (g): Row => ({ icon: GROUPS[g].glyph, label: GROUPS[g].label, onPress: go(`/rewards?group=${g}`), trailing: 'chevron' })
+    ),
   ];
 
   const section = (title: string, rows: Row[]) => (
