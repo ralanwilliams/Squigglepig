@@ -13,7 +13,7 @@ import { FieldLight } from '../../FieldLight';
 import { Cheer, Hop } from '../../Cheer';
 import { rng } from '../../rng';
 import type { Game, RoundProps } from '../index';
-import { PigSprite } from '../truffles/Pig';
+import { PIG_SPRITE, PigSprite } from '../../../components/PigSprite';
 import { makePen, type Look, type Pen } from './art';
 import { corridor, makeMaze, paces, route, type Cell, type Dir, type Maze, type Pace } from './maze';
 
@@ -109,7 +109,7 @@ const NATIVE = Platform.OS !== 'web';
 const SWIPE_DP = 16; // a finger moving this far is a swipe
 const WON_AFTER_MS = 600; // at the basket: a snuffle of the apples, then the round is won
 const MISSED = '#FF8FB3'; // the way that was left, out of time (as Truffle Hunter's missed rings)
-const PIG_W = 62; // the sprite's grid (truffles/Pig.tsx)
+const PIG_W = PIG_SPRITE.w; // the sprite's grid
 
 const away = (n: number) => `The apples were ${n} ${n === 1 ? 'step' : 'steps'} away.`;
 

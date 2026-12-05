@@ -7,6 +7,7 @@ import type { Cell, Chain, Phase, Presence, Prev, Rules } from '../rules';
 import type { GameState, PigOff } from '../wire';
 import type { Ask, Play } from '../../items/plays';
 import type { Refusal, StageNow } from '../../items/rules';
+import type { Heard } from '../../items/effects';
 import type { ConnStatus, EnterHow, EntryStatus, Handed, Refused, Turn } from './types';
 
 /**
@@ -155,6 +156,9 @@ function createRefs(path: string, avatar: Avatar) {
     itemsOnRef: ref(false),
     // The items used this round, as the keeper allowed them (src/items/plays.ts).
     playsRef: ref<Play[]>([]),
+    // The round's plays as this phone heard them happen, and when (its
+    // clock): what the screens show the effects of (src/items/effects.ts).
+    heardRef: ref<Heard[]>([]),
     // This player's ask to use one, until the keeper answers or its stage ends,
     // the timer that asks again if no answer comes, and the one that stops
     // the screen's clock waiting on it (./items.ts holdFor).
@@ -205,6 +209,7 @@ export type Setters = {
   setRoomMode: Setter<RoomMode>;
   setItemsOn: Setter<boolean>;
   setPlays: Setter<Play[]>;
+  setHeard: Setter<Heard[]>;
   setAsking: Setter<Ask | null>;
   setAskHold: Setter<boolean>;
   setRefused: Setter<Refused | null>;

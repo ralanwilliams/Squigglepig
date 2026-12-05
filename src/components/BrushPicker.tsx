@@ -22,6 +22,11 @@ import type { Ui } from '../theme/responsive';
 // and drawing shuts it (DrawingBoard). Open, it wraps after PER_ROW dots, so
 // it stays clear of the zoom on the narrowest canvas.
 //
+// While the width is `locked` (held at its widest by an in-game item,
+// whether or not the player has Brush size), the dot shows it and there's
+// no slider: open, it's the colors alone, and with no color but black it
+// doesn't open.
+//
 // The dots are the inks themselves, on a dark pill: each has a faint light
 // edge so black still shows.
 const BLACK = { id: null, label: 'Black' };
@@ -50,8 +55,9 @@ export function BrushPicker({
 }: {
   brushes: BrushReward[];
   ink: string | null; // a brush id, or null for black
-  // With Brush size: the width in use, and what the slider tells.
-  size?: { width: number; onWidth: (w: number) => void; onSliding: (sliding: boolean) => void };
+  // With Brush size (or the width locked): the width in use, whether it's
+  // locked, and what the slider tells.
+  size?: { width: number; locked?: boolean; onWidth: (w: number) => void; onSliding: (sliding: boolean) => void };
   open: boolean;
   onOpen: () => void;
   onPick: (id: string | null) => void;
@@ -60,14 +66,18 @@ export function BrushPicker({
   const inks = [BLACK, ...brushes.map((b) => ({ id: b.id as string | null, label: b.label }))];
   const current = inks.find((i) => i.id === ink) ?? BLACK;
   const color = inkFor(current.id);
+  const slider = size && !size.locked ? size : undefined;
+  const opens = brushes.length > 0 || slider !== undefined;
 
-  if (!open) {
+  if (!open || !opens) {
     return (
       <CanvasPill ui={ui} pad={PAD} radius={18}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={size ? `Brush: ${current.label}, ${size.width} wide` : `Ink: ${current.label}`}
-          accessibilityHint={size ? 'Shows the colors and sizes you can draw with' : 'Shows the colors you can draw in'}
+          accessibilityLabel={brushLabel(current.label, size)}
+          accessibilityHint={slider ? 'Shows the colors and sizes you can draw with' : opens ? 'Shows the colors you can draw in' : undefined}
+          accessibilityState={{ disabled: !opens }}
+          disabled={!opens}
           onPress={onOpen}
           hitSlop={ui.sp(6)}
         >
@@ -90,7 +100,7 @@ export function BrushPicker({
     </Pressable>
   ));
 
-  if (!size) {
+  if (!slider) {
     return (
       <CanvasPill ui={ui} pad={PAD} radius={18} wrap style={{ maxWidth: ui.sp(PANEL) }} accessibilityRole="radiogroup" accessibilityLabel="Ink">
         {dots}
@@ -98,7 +108,7 @@ export function BrushPicker({
     );
   }
   // With the slider: the colors (if there's more than black), then the size.
-  const thumb = across(size.width, THUMB_DOT);
+  const thumb = across(slider.width, THUMB_DOT);
   return (
     <CanvasPill ui={ui} pad={PAD} radius={18} style={[styles.panel, { width: ui.sp(PANEL) }]} accessibilityLabel="Brush">
       {brushes.length ? (
@@ -107,19 +117,25 @@ export function BrushPicker({
         </View>
       ) : null}
       <SizeSlider
-        value={size.width}
+        value={slider.width}
         min={WIDTHS.min}
         max={WIDTHS.max}
         step={WIDTHS.step}
         nudge={1}
-        onChange={size.onWidth}
-        onSliding={size.onSliding}
+        onChange={slider.onWidth}
+        onSliding={slider.onSliding}
         label="Brush size"
         thumb={<View style={[styles.round, { width: ui.sp(thumb), height: ui.sp(thumb), backgroundColor: color }]} />}
         ui={ui}
       />
     </CanvasPill>
   );
+}
+
+// The shut picker, as a screen reader says it.
+function brushLabel(ink: string, size?: { width: number; locked?: boolean }) {
+  if (!size) return `Ink: ${ink}`;
+  return `Brush: ${ink}, ${size.locked ? 'held at its widest' : `${size.width} wide`}`;
 }
 
 // A dot in its ring: the whole ring's middle, or `across` base dp wide.

@@ -16,7 +16,7 @@ export function tellRefusal(why: Refusal, item?: Item, at = '') {
 // Says why an item the player asked to use was turned away (the Game's
 // `refused`, by this phone or the keeper), as the answer comes, whatever
 // screen the player is on by then: their turn may have been handed in while
-// the ask was on its way. Mounted once, beside the toasts (app/_layout.tsx);
+// the ask was on its way. Mounted once, beside the toasts (ItemOverlay.tsx);
 // it draws nothing.
 export function RefusalToasts() {
   const { refused } = useGame();

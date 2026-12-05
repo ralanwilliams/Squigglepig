@@ -8,6 +8,7 @@ import { useBackGuard } from '../lib/backGuard';
 import { useMyAvatar, type Avatar } from '../avatar/avatar';
 import { useInventory } from '../rewards/inventory';
 import type { Ask, Play } from '../items/plays';
+import type { Heard } from '../items/effects';
 import { holdsBack, isRoomScreen } from './nav';
 import { newGameBrush } from './brush';
 import type { Chain, Phase, Prev, Rules } from './rules';
@@ -99,7 +100,9 @@ export function useGame(): Game {
  * them (./rules gameHasItems). Time items move a player's own clock: each
  * turn runs out at the stage's end moved by the time played on that player,
  * and the stage ends once the last player still at it has run out
- * (./game/clock.ts, src/items/time.ts). While an ask is on its way, the
+ * (./game/clock.ts, src/items/time.ts). What the rest do shows only on the
+ * screens of the players they land on (src/items/effects.ts), from the plays
+ * this phone heard as they happened (`heard`). While an ask is on its way, the
  * player's screen holds its clock (`holdClock`), for as long as the keeper
  * waits on a last-second turn. The screens show the items in a tray
  * (src/items/ItemTray.tsx).
@@ -143,6 +146,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [mode, setRoomMode] = useState<RoomMode>('party');
   const [itemsOn, setItemsOn] = useState(false);
   const [plays, setPlays] = useState<Play[]>([]);
+  const [heard, setHeard] = useState<Heard[]>([]);
   const [asking, setAsking] = useState<Ask | null>(null);
   const [askHold, setAskHold] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
@@ -188,6 +192,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setRoomMode,
         setItemsOn,
         setPlays,
+        setHeard,
         setAsking,
         setAskHold,
         setRefused,
@@ -350,6 +355,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         holdClock: resuming || askHold,
         itemsOn,
         plays,
+        heard,
         asking,
         refused,
         itemStage: e.itemStage,

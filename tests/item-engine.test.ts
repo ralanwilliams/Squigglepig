@@ -6,6 +6,7 @@ import { HOST_GRACE } from '../src/lib/timers';
 import { turnKey, type Turn } from '../src/state/game/types';
 import { verdictForPlay, type Ask, type Play } from '../src/items/plays';
 import type { Refusal } from '../src/items/rules';
+import type { Heard } from '../src/items/effects';
 import { asAsk, asPlay, asRefusal, asReq } from '../src/state/wire';
 import { cleanName } from '../src/lib/text';
 import { chainForStage, type Phase } from '../src/state/rules';
@@ -52,6 +53,7 @@ function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
     const e: any = {
       itemsOnRef: ref(true),
       playsRef: ref<Play[]>([]),
+      heardRef: ref<Heard[]>([]),
       askRef: ref(null),
       deadlinesRef: ref(new Map<string, number>()),
       currentTurn: () => turn(),
@@ -76,6 +78,7 @@ function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
       skipRef: ref(new Set<string>()),
       setItemsOn: () => {},
       setPlays: () => {},
+      setHeard: () => {},
       setAsking: (a: Ask | null) => (phone.asking = a),
       setAskHold: (held: boolean) => (phone.clockHeld = held),
       setRefused: (r: Phone['refused']) => (phone.refused = r),
@@ -282,6 +285,41 @@ describe('using an item in a game', () => {
     assert.equal(r.by('Bo').held['item.mud'], 2);
     mock.timers.tick(ITEM_RETRY_MS);
     assert.equal(r.sent.filter((s) => s === 'use-item').length, 2, "Ann's and Bo's, once each");
+  });
+});
+
+const heard = (phone: Phone) => phone.e.heardRef.current as Heard[];
+
+describe('the plays each phone heard, for its screen to show', () => {
+  beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1_000 }));
+  afterEach(() => mock.timers.reset());
+
+  test('each play is heard once, when it came, whatever comes twice', () => {
+    const r = room();
+    r.lose('item', 'Bo');
+    r.by('Bo').e.playItem('item.mud', 'Cy');
+    r.flush();
+    mock.timers.tick(ITEM_RETRY_MS);
+    r.flush(); // Bo asks again; everyone hears the same yes again
+    for (const phone of r.phones) {
+      assert.equal(heard(phone).length, 1, phone.name);
+      assert.equal(heard(phone)[0].at, phone.name === 'Bo' ? 1_000 + ITEM_RETRY_MS : 1_000, phone.name);
+    }
+  });
+
+  test("plays only learned catching up aren't heard; a new round, from catching up or not, starts with none", () => {
+    const r = room();
+    r.lose('item', 'Dee');
+    r.by('Bo').e.playItem('item.mud', 'Cy');
+    r.flush();
+    const dee = r.by('Dee');
+    dee.e.takePlays(plays(r.by('Ann')), true);
+    assert.equal(plays(dee).length, 1);
+    assert.deepEqual(heard(dee), []);
+    r.by('Ann').e.takePlays([], false);
+    assert.deepEqual(heard(r.by('Ann')), []);
+    r.by('Bo').e.forgetPlays();
+    assert.deepEqual(heard(r.by('Bo')), []);
   });
 });
 

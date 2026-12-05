@@ -74,8 +74,8 @@ export const PIG = {
 };
 
 // Where the pig stops for spot `t`, coming from `from`: its snout at the
-// truffle's edge, facing it (Pig.tsx draws its 62 × 44 grid, the snout 27
-// units ahead of the middle).
+// truffle's edge, facing it (src/components/PigSprite.tsx draws its 62 × 44
+// grid, the snout 27 units ahead of the middle).
 export function standAt(from: Point, t: Spot, s: number): Point & { dir: 1 | -1 } {
   const k = (PIG.len * s) / 62;
   const dir: 1 | -1 = t.x >= from.x ? 1 : -1;

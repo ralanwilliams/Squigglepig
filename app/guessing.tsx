@@ -11,6 +11,7 @@ import { IMAGES } from '../src/assets/assets';
 import { useGame } from '../src/state/GameContext';
 import { ItemTray } from '../src/items/ItemTray';
 import { useItemTray } from '../src/items/useItemTray';
+import { ClockNote } from '../src/items/ClockDelta';
 import { PHRASE_MAX } from '../src/lib/text';
 import { TIMERS } from '../src/lib/timers';
 
@@ -21,7 +22,8 @@ import { TIMERS } from '../src/lib/timers';
 // something for the next player to draw instead, so the chain carries on.
 // Shares WorkStage with the drawing screen, so the pig, timer, input and Submit
 // sit exactly where "Draw this" and Submit were a moment ago, and the tray of
-// items, in a game with them, where it was. Like the drawing screen it keeps
+// items, in a game with them, where it was (and under the timer, any change
+// an item just made to it). Like the drawing screen it keeps
 // the turn it opened on, and a guess typed but not handed in when the game
 // moves on is handed in as the screen closes.
 export default function Guessing() {
@@ -79,6 +81,7 @@ export default function Guessing() {
       until={turnEndsAt}
       onExpire={onExpire}
       hold={holdClock}
+      clockNote={<ClockNote />}
       top={
         <PigInput
           placeholder={blank ? 'Something to draw' : 'Your guess'}

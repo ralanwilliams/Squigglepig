@@ -21,6 +21,10 @@ import { useThemedStyles } from '../theme/theme';
 // Rail, top to bottom:
 //   [ pig ........ ][ timer ]   the pig peeks up from BEHIND the element below,
 //   [ top element — fixed  ]   hoof tips showing just above its top edge
+//                              (under the timer for a moment, over the top of
+//                              this element rather than moving anything: what
+//                              just changed the clock, `clockNote`, an in-game
+//                              item's, src/items/ClockDelta.tsx)
 //   [ primary button       ]   Submit
 //   [ secondary (optional) ]   a row of smaller buttons (no screen has one now:
 //                              the drawing board has its Clear · Undo on it)
@@ -55,6 +59,7 @@ export function WorkStage({
   until: endsAt,
   onExpire,
   hold,
+  clockNote,
   top,
   primary,
   secondary,
@@ -70,6 +75,8 @@ export function WorkStage({
   onExpire?: () => void;
   // Don't run out yet (Countdown `hold`): the game's deadline may be about to move.
   hold?: boolean;
+  // Under the timer, over what's below it (it takes no room).
+  clockNote?: React.ReactNode;
   top: React.ReactNode;
   primary: React.ReactNode;
   secondary?: React.ReactNode[];
@@ -136,7 +143,12 @@ export function WorkStage({
           <PeekPig width={pigW} />
         </View>
         <View style={[styles.timer, { height: rowH }]}>
-          {timeLimit ? <Countdown seconds={timeLimit} until={until} onExpire={expire} size={32} hold={hold} /> : null}
+          {timeLimit ? (
+            <View>
+              <Countdown seconds={timeLimit} until={until} onExpire={expire} size={32} hold={hold} />
+              {clockNote ? <View style={[styles.note, { marginTop: ui.sp(2) }]}>{clockNote}</View> : null}
+            </View>
+          ) : null}
         </View>
       </View>
       <View style={{ height: slotH, zIndex: 1 }}>{top}</View>
@@ -217,6 +229,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // element's zIndex 1 covers that strip, leaving the hoof tips peeking above.
   pigRow: { flexDirection: 'row', alignItems: 'flex-start', overflow: 'visible', zIndex: 0 },
   timer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  // Centred under the countdown, as wide as it needs, out of the layout.
+  note: { position: 'absolute', top: '100%', left: 0, right: 0, alignItems: 'center' },
   buttons: { flexDirection: 'row' },
   // Over what's around it: a name held in the tray shows above it.
   tray: { zIndex: 2, overflow: 'visible' },

@@ -3,7 +3,18 @@ import assert from 'node:assert/strict';
 import { CARRY, clock, mud, widestBrush } from '../src/items/catalog';
 import { REFUSALS } from '../src/items/rules';
 import { TIME_FLOOR } from '../src/items/time';
-import { aimLabel, holding, refusalWords, targetState, whenUsed } from '../src/items/words';
+import {
+  aimLabel,
+  clockNote,
+  clockNoteSpoken,
+  holding,
+  newsFor,
+  refusalWords,
+  targetState,
+  timedChip,
+  timedChipSpoken,
+  whenUsed,
+} from '../src/items/words';
 
 describe('what the screens say about an item', () => {
   test('when it can be used, as players know the stages', () => {
@@ -42,5 +53,55 @@ describe('why an item can’t be used, as the player is told', () => {
     assert.equal(aimLabel(MUD, 'Bo', 'done'), 'Bo, handed in');
     assert.equal(aimLabel(MUD, 'Bo', 'hits'), 'Bo, hit twice');
     assert.equal(targetState(null), '');
+  });
+});
+
+describe('what a player is told as an item lands', () => {
+  // A play of `item` by `by`, landing on `on`, moving their clocks by `seconds`.
+  const news = (by: string, item: ReturnType<typeof clock>, on: string[], seconds: Record<string, number> = {}) => ({
+    by,
+    aim: item.aim,
+    effect: item.effect,
+    on,
+    seconds,
+  });
+
+  test('the player who used it, that it worked', () => {
+    assert.equal(newsFor(news('Ann', mud(8), ['Bo']), 'Ann'), 'Splat! Mud’s on its way to Bo.');
+    assert.equal(newsFor(news('Ann', widestBrush(15), ['Bo']), 'Ann'), 'Sausage fingers for Bo!');
+    assert.equal(newsFor(news('Ann', clock(15), ['Ann'], { Ann: 15 }), 'Ann'), '+15 s on your clock!');
+    assert.equal(newsFor(news('Ann', clock(-15), ['Bo'], { Bo: -15 }), 'Ann'), 'Bo just lost 15 s.');
+  });
+
+  test('Lightning: up to its whole amount, when the floor kept some of it', () => {
+    const all = clock(-15, 'all');
+    assert.equal(newsFor(news('Ann', all, ['Bo', 'Cy'], { Bo: -15, Cy: -15 }), 'Ann'), 'Lightning! Everyone else just lost 15 s.');
+    assert.equal(newsFor(news('Ann', all, ['Bo', 'Cy'], { Bo: -12, Cy: -15 }), 'Ann'), 'Lightning! Everyone else just lost up to 15 s.');
+  });
+
+  test('a player it landed on, who did what to them, by as much as it moved their clock', () => {
+    assert.equal(newsFor(news('Ann', mud(8), ['Bo']), 'Bo'), 'Ann threw mud at you!');
+    assert.equal(newsFor(news('Ann', widestBrush(15), ['Bo']), 'Bo'), 'Ann gave you sausage fingers!');
+    assert.equal(newsFor(news('Ann', clock(-15), ['Bo'], { Bo: -15 }), 'Bo'), 'Ann took 15 s off your clock!');
+    assert.equal(newsFor(news('Ann', clock(-15, 'all'), ['Bo', 'Cy'], { Bo: -12, Cy: -15 }), 'Bo'), 'Ann’s lightning! You lost 12 s.');
+  });
+
+  test('nothing for anyone else', () => {
+    assert.equal(newsFor(news('Ann', mud(8), ['Bo']), 'Cy'), null);
+    assert.equal(newsFor(news('Ann', clock(15), ['Ann'], { Ann: 15 }), 'Bo'), null);
+  });
+});
+
+describe('the counts on the canvas and under the clock', () => {
+  test('an effect counting down', () => {
+    assert.equal(timedChip('mud', 6), 'Mud · 6 s');
+    assert.equal(timedChipSpoken('widestBrush', 1), 'Sausage Fingers, 1 second left');
+  });
+
+  test('a change to the clock, signed', () => {
+    assert.equal(clockNote(15), '+15 s');
+    assert.equal(clockNote(-30), '−30 s');
+    assert.equal(clockNoteSpoken(15), '15 seconds added to your clock');
+    assert.equal(clockNoteSpoken(-1), '1 second taken off your clock');
   });
 });

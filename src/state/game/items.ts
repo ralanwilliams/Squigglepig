@@ -1,4 +1,5 @@
 import { addPlay, askOutcome, mergePlays, newReq, type Ask, type Play } from '../../items/plays';
+import type { Heard } from '../../items/effects';
 import { answer, type Refusal, type StageNow } from '../../items/rules';
 import { HOST_GRACE } from '../../lib/timers';
 import { ITEM_RETRY_MS } from './constants';
@@ -25,6 +26,7 @@ export function installItems(e: Engine) {
   const {
     itemsOnRef,
     playsRef,
+    heardRef,
     askRef,
     deadlinesRef,
     inventoryRef,
@@ -41,6 +43,7 @@ export function installItems(e: Engine) {
     skipRef,
     setItemsOn,
     setPlays,
+    setHeard,
     setAsking,
     setAskHold,
     setRefused,
@@ -73,6 +76,11 @@ export function installItems(e: Engine) {
   const setPlaysBoth = (plays: Play[]) => {
     playsRef.current = plays;
     setPlays(plays);
+  };
+
+  const setHeardBoth = (heard: Heard[]) => {
+    heardRef.current = heard;
+    setHeard(heard);
   };
 
   // ---- This player's ask ----
@@ -152,12 +160,14 @@ export function installItems(e: Engine) {
   };
 
   // A play the keeper allowed: every phone keeps it with the round's (one
-  // heard twice is kept once), and moves the clocks it moved (clock.ts
-  // retime); the player who asked uses the item up.
+  // heard twice is kept once), and when it heard it, for the screens to show
+  // what it does (src/items/effects.ts); moves the clocks it moved (clock.ts
+  // retime); and the player who asked uses the item up.
   const onPlay = (play: Play) => {
     const plays = addPlay(playsRef.current, play);
     if (plays) {
       setPlaysBoth(plays);
+      setHeardBoth([...heardRef.current, { play, at: Date.now() }]);
       e.retime();
       e.changed();
     }
@@ -179,14 +189,17 @@ export function installItems(e: Engine) {
   const forgetPlays = () => {
     endAsk(false);
     setPlaysBoth([]);
+    setHeardBoth([]);
     setRefused(null);
   };
 
   // The plays of a game caught up from (sync.ts applyState), with this
   // phone's kept where it's the same round; then the ask is settled, in case
-  // its yes is among them.
+  // its yes is among them. None of them is heard: their moment has passed
+  // (src/items/effects.ts).
   const takePlays = (incoming: Play[], sameRound: boolean) => {
     setPlaysBoth(sameRound ? mergePlays(playsRef.current, incoming) : incoming);
+    if (!sameRound) setHeardBoth([]);
     settleAsk();
   };
 
