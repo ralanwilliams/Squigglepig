@@ -12,8 +12,12 @@
 <body class="doc">
   <!-- https://squigglepig.app/help, linked from the app's menu ("Help & FAQ",
        src/lib/links.ts HELP_URL). Facts here follow the game: MIN_PLAYERS, MAX_PLAYERS and
-       the points-to-win range (src/state/rules.ts, app/lobby.tsx) and
-       the stage timers (src/lib/timers.ts). Update them together. -->
+       the points-to-win range (src/state/rules.ts, app/lobby.tsx),
+       the stage timers (src/lib/timers.ts), and the in-game items: the list,
+       what each does and when (src/items/catalog.ts ITEMS and EFFECTS), how
+       many you can carry (CARRY), the hits a turn (src/items/rules.ts
+       HITS_A_STAGE) and the time floor (src/items/time.ts TIME_FLOOR). Update
+       them together. -->
   <main class="doc">
     <header>
       <img class="logo" src="logo.png" alt="Squigglepig">
@@ -132,6 +136,38 @@
         ☰ › Your pig › Celebrate, and type what your balloon says there too. Putting one on plays a taste of it. A game
         won in a Pig Off has the Pig Off's own fireworks instead, and a shared win has none. Players on an older version
         of Squigglepig don't see yours.</p>
+    </details>
+
+    <details>
+      <summary>What are items?</summary>
+      <p>Items are prizes you win in solo games, like brushes and stickers, but you use them up: in a party game, to
+        give yourself more time or to get in everyone else's way. Bank 3 wins in a solo game for a common prize, 6 for a
+        rare one, or all 10 for a premium one. Choose an item as your prize and you get one of it; you can carry up to
+        5 of each. See yours in ☰ › Items.</p>
+      <ul>
+        <li><b>Muddy Pig</b> (common): a muddy pig trots across another player's drawing, leaving mud over it for 8
+          seconds. Only they see the mud; the drawing they hand in is clean.</li>
+        <li><b>Sausage Fingers</b> (rare): another player can only draw with the widest brush for 15 seconds.</li>
+        <li><b>+15 s</b> (rare) and <b>+30 s</b> (premium): add time to your own clock, at once.</li>
+        <li><b>−5 s</b> (common), <b>−15 s</b> (rare) and <b>−30 s</b> (premium): take time off the clock of a player you
+          choose.</li>
+        <li><b>Lightning Round</b> (premium): takes 15 seconds off everyone else who's still working.</li>
+      </ul>
+      <p>In a game with items, the ones you have are in a tray on the writing, drawing and guessing screens. Tap one
+        to use it. To throw one at someone, tap it, then tap their pig; tap ✕ to put it back. The rules:</p>
+      <ul>
+        <li>Muddy Pig and Sausage Fingers only work while drawing. The time items work while writing prompts, drawing
+          or guessing.</li>
+        <li>You can use one item a turn, and nobody can be hit more than twice a turn. A Lightning Round counts as a
+          hit.</li>
+        <li>Taking time away never leaves anyone with less than 10 seconds.</li>
+        <li>You can only throw an item at someone who has Squigglepig open and hasn't handed in yet. A Lightning Round
+          hits everyone still working, even players who are away.</li>
+        <li>An item is used up only once it lands. If it can't (say the player has just handed in), you keep it, and
+          Squigglepig tells you why.</li>
+        <li>There are no items in Two player games, in a Pig Off or at the reveal. A game only has them if everyone in
+          it has a version of Squigglepig with items.</li>
+      </ul>
     </details>
 
     <details>

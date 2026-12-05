@@ -52,7 +52,9 @@ export const EFFECTS: Record<EffectType, { stages: readonly TurnPhase[] }> = {
 
 // One item. `label` is its name (the Rewards screen, the payout); `short`
 // fits under its button in the game's tray; `does` says what it does, in a
-// line. `soon` lists it before the game can use it (src/rewards/catalog.ts).
+// line. `soon` lists one before the game can use it (src/rewards/catalog.ts):
+// shown as coming soon, never won, and in the game's tray only in a
+// development build (tray.ts offeredItems).
 export type Item = {
   id: string;
   label: string;
@@ -105,18 +107,19 @@ export function widestBrush(lasts: number): Details {
   };
 }
 
-// Every item, by tier. All coming soon until the game can use them.
+// Every item, by tier. The Help & FAQ page (site/help.html) lists them too,
+// with what they do: change it with them.
 export const ITEMS: Item[] = [
-  { id: 'item.mud', tier: 'common', ...mud(8), soon: true },
-  { id: 'item.minus5', tier: 'common', ...clock(-5), soon: true },
+  { id: 'item.mud', tier: 'common', ...mud(8) },
+  { id: 'item.minus5', tier: 'common', ...clock(-5) },
 
-  { id: 'item.sausage', tier: 'rare', ...widestBrush(15), soon: true },
-  { id: 'item.plus15', tier: 'rare', ...clock(15), soon: true },
-  { id: 'item.minus15', tier: 'rare', ...clock(-15), soon: true },
+  { id: 'item.sausage', tier: 'rare', ...widestBrush(15) },
+  { id: 'item.plus15', tier: 'rare', ...clock(15) },
+  { id: 'item.minus15', tier: 'rare', ...clock(-15) },
 
-  { id: 'item.lightning', tier: 'premium', ...clock(-15, 'all'), label: 'Lightning Round', short: 'Lightning', soon: true },
-  { id: 'item.plus30', tier: 'premium', ...clock(30), soon: true },
-  { id: 'item.minus30', tier: 'premium', ...clock(-30), soon: true },
+  { id: 'item.lightning', tier: 'premium', ...clock(-15, 'all'), label: 'Lightning Round', short: 'Lightning' },
+  { id: 'item.plus30', tier: 'premium', ...clock(30) },
+  { id: 'item.minus30', tier: 'premium', ...clock(-30) },
 ];
 
 // The item with this id, if there is one.

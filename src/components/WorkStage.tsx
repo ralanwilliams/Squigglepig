@@ -136,19 +136,22 @@ export function WorkStage({
   // on each screen, so nothing shifts.
   const fixedH = rowH + slotH + gap + ui.sp(44) + gap + (tray ? trayH : ui.sp(44)) + gap + ui.sp(36);
 
+  // The clock is in the pig's row, beside the pig, but drawn over the top
+  // element (the pig is drawn under it), so what just changed the clock can
+  // hang over the element's top edge. First, so it's read before the element.
   const head = (
     <View>
+      <View pointerEvents="none" style={[styles.timer, { left: inset + pigW, height: rowH }]}>
+        {timeLimit ? (
+          <View>
+            <Countdown seconds={timeLimit} until={until} onExpire={expire} size={32} hold={hold} />
+            {clockNote ? <View style={[styles.note, { marginTop: ui.sp(2) }]}>{clockNote}</View> : null}
+          </View>
+        ) : null}
+      </View>
       <View style={[styles.pigRow, { paddingLeft: inset, height: rowH }]}>
         <View style={{ width: pigW, height: rowH, overflow: 'visible' }}>
           <PeekPig width={pigW} />
-        </View>
-        <View style={[styles.timer, { height: rowH }]}>
-          {timeLimit ? (
-            <View>
-              <Countdown seconds={timeLimit} until={until} onExpire={expire} size={32} hold={hold} />
-              {clockNote ? <View style={[styles.note, { marginTop: ui.sp(2) }]}>{clockNote}</View> : null}
-            </View>
-          ) : null}
         </View>
       </View>
       <View style={{ height: slotH, zIndex: 1 }}>{top}</View>
@@ -228,7 +231,8 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   // paint over the card): the row lets it hang past its bottom edge, and the
   // element's zIndex 1 covers that strip, leaving the hoof tips peeking above.
   pigRow: { flexDirection: 'row', alignItems: 'flex-start', overflow: 'visible', zIndex: 0 },
-  timer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  // The rest of the pig's row, over the top element (zIndex 1).
+  timer: { position: 'absolute', top: 0, right: 0, zIndex: 2, alignItems: 'center', justifyContent: 'center' },
   // Centred under the countdown, as wide as it needs, out of the layout.
   note: { position: 'absolute', top: '100%', left: 0, right: 0, alignItems: 'center' },
   buttons: { flexDirection: 'row' },
