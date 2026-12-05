@@ -237,6 +237,9 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, DrawingBoardProps>(fu
     setPicking(false);
     setSliding(false);
   }, [widest]);
+  // The brush button: for a player who has won inks or Brush size, and for
+  // anyone while an item holds the brush at its widest, so its dot shows it.
+  const showBrush = brushes.length > 0 || sizes || !!widest;
 
   // The stickers this player can use (their packs), the ones on the drawing,
   // the undo history, the one selected (by key), and whether the tray is open.
@@ -729,10 +732,11 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, DrawingBoardProps>(fu
           </View>
         ) : null}
 
-        {/* Top-left: the brush, then the stickers (only what's been won). */}
-        {brushes.length || sizes || available.length ? (
+        {/* Top-left: the brush, then the stickers (only what's been won, or
+            the brush while an item holds it at its widest). */}
+        {showBrush || available.length ? (
           <View pointerEvents="box-none" style={[styles.corner, { top: ui.sp(EDGE), left: ui.sp(EDGE), gap: ui.sp(6) }]}>
-            {brushes.length || sizes ? (
+            {showBrush ? (
               <BrushPicker
                 brushes={brushes}
                 ink={ink}

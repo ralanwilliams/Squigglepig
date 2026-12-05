@@ -2,12 +2,12 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { prizes } from '../src/arcade/payout';
 import { CARRY } from '../src/items/catalog';
-import { REWARDS, isItem, type Tier } from '../src/rewards/catalog';
-import { canGive, type Have } from '../src/rewards/have';
+import { REWARDS, type Tier } from '../src/rewards/catalog';
+import { canGive } from '../src/rewards/have';
+import { have, wonAll } from './helpers/rewards';
 
 const of = (tier: Tier) => REWARDS.filter((r) => r.tier === tier && !r.soon);
 const ids = (list: { id: string }[]) => list.map((r) => r.id).sort();
-const have = (owned: string[] = [], held: Record<string, number> = {}): Have => ({ owned: new Set(owned), held });
 
 describe('a banked pot offers every prize of its tier', () => {
   test('a new player is offered all of the tier, not a few', () => {
@@ -26,16 +26,13 @@ describe('a banked pot offers every prize of its tier', () => {
   });
 
   test('a tier with nothing left offers the nearest one that has something, and says which', () => {
-    const allPremium = of('premium').map((r) => r.id);
-    const offer = prizes('premium', have(allPremium), false);
+    const offer = prizes('premium', wonAll(of('premium')), false);
     assert.equal(offer.tier, 'rare');
     assert.deepEqual(ids(offer.list), ids(of('rare')));
   });
 
   test('with everything won, and every item held as many times as it can be, there is nothing to offer', () => {
-    const items = Object.fromEntries(REWARDS.filter((r) => isItem(r.id)).map((r) => [r.id, CARRY]));
-    const offer = prizes('common', have(REWARDS.filter((r) => !isItem(r.id)).map((r) => r.id), items), true);
-    assert.deepEqual(offer.list, []);
+    assert.deepEqual(prizes('common', wonAll(REWARDS), true).list, []);
   });
 
   test('a reward still coming soon is never offered in a release build', () => {

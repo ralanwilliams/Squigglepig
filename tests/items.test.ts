@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EFFECTS, ITEMS, clock } from '../src/items/catalog';
 import { KINDS, REWARDS, groupOf, homeOf, isItem, rewardById, rewardsOf, type Kind } from '../src/rewards/catalog';
 import { prizes } from '../src/arcade/payout';
+import { have } from './helpers/rewards';
 
 const ids = (list: { id: string }[]) => list.map((r) => r.id).sort();
 
@@ -77,9 +78,12 @@ describe('the in-game items', () => {
     assert.equal(homeOf('brush')?.path, '/rewards?group=art');
   });
 
-  test('none is offered by a release build until the game can use them', () => {
+  test('a release build offers every one, in its tier', () => {
     for (const tier of ['common', 'rare', 'premium'] as const) {
-      assert.ok(prizes(tier, { owned: new Set(), held: {} }, false).list.every((r) => !isItem(r.id)), tier);
+      const offered = prizes(tier, have(), false).list.map((r) => r.id);
+      const items = REWARDS.filter((r) => r.tier === tier && isItem(r.id));
+      assert.ok(items.length > 0, tier);
+      for (const item of items) assert.ok(offered.includes(item.id), item.id);
     }
   });
 });

@@ -4,6 +4,7 @@ import { STROKE, WIDTHS, parseDrawing, strokeWidth, toWidth } from '../src/lib/d
 import { BRUSH_SIZE, REWARDS, rewardById } from '../src/rewards/catalog';
 import { gameBrush, newGameBrush } from '../src/state/brush';
 import { prizes } from '../src/arcade/payout';
+import { have, wonAll } from './helpers/rewards';
 
 const A = 'M 10 10 L 20 20';
 const B = 'M 30 30 L 40 40';
@@ -59,9 +60,9 @@ describe('Brush size is a premium prize', () => {
   });
 
   test('winning all 10 offers it', () => {
-    assert.ok(prizes('premium', { owned: new Set(), held: {} }, false).list.some((r) => r.id === BRUSH_SIZE));
-    // Every premium reward but one owned: the offer is the one left, Brush size.
-    const others = new Set(REWARDS.filter((r) => r.tier === 'premium' && r.id !== BRUSH_SIZE).map((r) => r.id));
-    assert.deepEqual(prizes('premium', { owned: others, held: {} }, false).list.map((r) => r.id), [BRUSH_SIZE]);
+    assert.ok(prizes('premium', have(), false).list.some((r) => r.id === BRUSH_SIZE));
+    // Every other premium prize won: the offer is the one left, Brush size.
+    const others = REWARDS.filter((r) => r.tier === 'premium' && r.id !== BRUSH_SIZE);
+    assert.deepEqual(prizes('premium', wonAll(others), false).list.map((r) => r.id), [BRUSH_SIZE]);
   });
 });
