@@ -1,7 +1,9 @@
 import { addPlay, askOutcome, mergePlays, newReq, type Ask, type Play } from '../../items/plays';
 import { answer, type Refusal, type StageNow } from '../../items/rules';
+import { HOST_GRACE } from '../../lib/timers';
 import { ITEM_RETRY_MS } from './constants';
 import type { Engine, EngineFns } from './engine';
+import { turnKey } from './types';
 
 // ---- In-game items: asking to use one, and the keeper's answer ----
 // A player asks to use an item (playItem), after checking it against this
@@ -15,11 +17,16 @@ import type { Engine, EngineFns } from './engine';
 // every ITEM_RETRY_MS while its stage lasts, and the keeper answers an ask it
 // has already allowed with the same play. If the stage ends without a yes,
 // the player keeps the item.
+//
+// While the ask is on its way, the player's screen holds its clock (the
+// Game's holdClock), so an item asked for in the last second isn't used up
+// after the turn has been handed in, and a +time gets its time.
 export function installItems(e: Engine) {
   const {
     itemsOnRef,
     playsRef,
     askRef,
+    deadlinesRef,
     inventoryRef,
     usernameRef,
     roomRef,
@@ -35,10 +42,13 @@ export function installItems(e: Engine) {
     setItemsOn,
     setPlays,
     setAsking,
+    setAskHold,
     setRefused,
   } = e;
 
-  // The stage being played, as this phone has it, for the rules.
+  // The stage being played, as this phone has it, for the rules: what an
+  // ask is checked against here and by the keeper, and what the tray shows
+  // from (src/items/tray.ts).
   const stageNow = (): StageNow => ({
     items: itemsOnRef.current,
     phase: phaseRef.current,
@@ -66,13 +76,26 @@ export function installItems(e: Engine) {
   };
 
   // ---- This player's ask ----
+  // Hold the screen's clock while the ask is on its way, but no longer than
+  // the keeper waits on a last-second turn (HOST_GRACE past this player's
+  // deadline, as clock.ts noted it): a turn handed in after that would be
+  // missed (../rules isLate), so it's handed in then, answer or not.
+  const holdFor = () => {
+    const turn = e.currentTurn();
+    const deadline = turn ? (deadlinesRef.current.get(turnKey(turn)) ?? 0) : 0;
+    setAskHold(true);
+    return setTimeout(() => setAskHold(false), Math.max(0, deadline + HOST_GRACE * 1000 - Date.now()));
+  };
+
   // Done with the ask: the item used up if it was allowed.
   const endAsk = (allowed: boolean) => {
     const asked = askRef.current;
     if (!asked) return;
     if (asked.timer) clearTimeout(asked.timer);
+    if (asked.hold) clearTimeout(asked.hold);
     askRef.current = null;
     setAsking(null);
+    setAskHold(false);
     if (allowed) inventoryRef.current.spend(asked.ask.item);
   };
 
@@ -114,7 +137,7 @@ export function installItems(e: Engine) {
       return;
     }
     setRefused(null);
-    askRef.current = { ask, timer: null };
+    askRef.current = { ask, timer: null, hold: holdFor() };
     setAsking(ask);
     sendAsk();
   };
@@ -172,6 +195,7 @@ export function installItems(e: Engine) {
     forgetPlays,
     takePlays,
     settleAsk,
+    itemStage: stageNow,
     playItem,
     onAsk,
     onPlay,

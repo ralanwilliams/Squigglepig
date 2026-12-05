@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installItems } from '../src/state/game/items';
 import { ITEM_RETRY_MS } from '../src/state/game/constants';
+import { HOST_GRACE } from '../src/lib/timers';
+import { turnKey, type Turn } from '../src/state/game/types';
 import { verdictForPlay, type Ask, type Play } from '../src/items/plays';
 import type { Refusal } from '../src/items/rules';
 import { asAsk, asPlay, asRefusal, asReq } from '../src/state/wire';
 import { cleanName } from '../src/lib/text';
-import type { Phase } from '../src/state/rules';
+import { chainForStage, type Phase } from '../src/state/rules';
 import { chain, prompt } from './helpers/game';
 
 // Using an item in a game, phone to phone (src/state/game/items.ts): a
@@ -20,6 +22,7 @@ type Phone = {
   held: Record<string, number>;
   refused: { ask: Ask; why: Refusal } | null;
   asking: Ask | null;
+  clockHeld: boolean; // the screen's clock waits on the ask (the Game's holdClock)
   retimed: number;
 };
 
@@ -41,12 +44,17 @@ function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
       held: { 'item.mud': 2, 'item.plus15': 1, 'item.lightning': 1 },
       refused: null,
       asking: null,
+      clockHeld: false,
       retimed: 0,
     };
+    // This player's turn, and its deadline as the clock noted it: the stage's end.
+    const turn = (): Turn => ({ round: 0, stage: e.stageRef.current, chain: chainForStage(names.indexOf(name), e.stageRef.current, names.length) });
     const e: any = {
       itemsOnRef: ref(true),
       playsRef: ref<Play[]>([]),
       askRef: ref(null),
+      deadlinesRef: ref(new Map<string, number>()),
+      currentTurn: () => turn(),
       inventoryRef: ref({
         count: (id: string) => phone.held[id] ?? 0,
         spend: (id: string) => {
@@ -69,6 +77,7 @@ function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
       setItemsOn: () => {},
       setPlays: () => {},
       setAsking: (a: Ask | null) => (phone.asking = a),
+      setAskHold: (held: boolean) => (phone.clockHeld = held),
       setRefused: (r: Phone['refused']) => (phone.refused = r),
       presentNames: () => names,
       stageEnd: () => endsAt,
@@ -79,6 +88,7 @@ function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
         queue.push({ event, payload: JSON.parse(JSON.stringify(payload)) });
       },
     };
+    e.deadlinesRef.current.set(turnKey(turn()), endsAt);
     installItems(e);
     phone.e = e;
     return phone;
@@ -272,5 +282,45 @@ describe('using an item in a game', () => {
     assert.equal(r.by('Bo').held['item.mud'], 2);
     mock.timers.tick(ITEM_RETRY_MS);
     assert.equal(r.sent.filter((s) => s === 'use-item').length, 2, "Ann's and Bo's, once each");
+  });
+});
+
+describe("the screen's clock, while an ask is on its way", () => {
+  beforeEach(() => mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 0 }));
+  afterEach(() => mock.timers.reset());
+  const GRACE = HOST_GRACE * 1000;
+
+  test('waits on the answer, and lets go as it comes', () => {
+    const r = room();
+    const bo = r.by('Bo');
+    bo.e.playItem('item.plus15');
+    assert.equal(bo.clockHeld, true);
+    r.flush();
+    assert.equal(bo.clockHeld, false);
+  });
+
+  test("no longer than the keeper waits on a last-second turn, so the turn handed in then still counts", () => {
+    const r = room();
+    const bo = r.by('Bo');
+    mock.timers.tick(59_500); // half a second left on Bo's clock
+    r.lose('use-item', 'Ann');
+    bo.e.playItem('item.plus15');
+    assert.equal(bo.clockHeld, true);
+    mock.timers.tick(500 + GRACE - 1);
+    assert.equal(bo.clockHeld, true);
+    mock.timers.tick(1);
+    assert.equal(bo.clockHeld, false, 'its clock runs out, and the turn is handed in');
+    assert.equal(bo.asking?.item, 'item.plus15', 'the ask goes on until its stage ends');
+  });
+
+  test('and lets go when the ask ends without an answer', () => {
+    const r = room();
+    const bo = r.by('Bo');
+    r.lose('use-item', 'Ann');
+    bo.e.playItem('item.mud', 'Cy');
+    r.nextStage();
+    bo.e.settleAsk();
+    assert.equal(bo.asking, null);
+    assert.equal(bo.clockHeld, false);
   });
 });

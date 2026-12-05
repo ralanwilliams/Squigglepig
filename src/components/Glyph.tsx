@@ -60,6 +60,16 @@ const GLYPHS = {
   bubble: <Path d="M4 5h16v11H10.5L6 20v-4H4z" />, // the pig's speech bubble
   fireworks: <Path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.8 2.8M15.2 15.2L18 18M18 6l-2.8 2.8M8.8 15.2L6 18" />, // a burst: the winner's celebrations
   itemBox: <Path d="M4.5 4.5h15v15h-15zM9.6 9.8a2.4 2.4 0 1 1 3.4 2.2c-.6.3-1 .9-1 1.6v.5M12 16.6v.01" />, // a box with a question mark: in-game items
+  // Why a player can't be aimed at in the game's tray (src/items/ItemTray.tsx),
+  // besides check (handed in).
+  shield: <Path d="M12 3l7.5 3v5.5c0 4.4-3.1 8.1-7.5 9.5-4.4-1.4-7.5-5.1-7.5-9.5V6z" />, // hit as often as a player can be in a turn
+  away: <Path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z" />, // a crescent moon: the app isn't open
+  timer: (
+    <>
+      <Circle cx="12" cy="13.5" r="7.5" />
+      <Path d="M10 3h4M12 3v3M12 13.5V10" />
+    </>
+  ), // a stopwatch: down to the last few seconds
   // The drawing board's controls on the canvas (CanvasControls.tsx: the zoom,
   // Clear · Undo, a sticker's controls), drawn in white.
   minus: <Path d="M5 12h14" />,

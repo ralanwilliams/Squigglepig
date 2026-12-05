@@ -18,6 +18,7 @@ import { BackSwipe } from '../src/components/BackSwipe';
 import { ConfirmOverlay } from '../src/components/ConfirmDialog';
 import { CornerControlsOverlay } from '../src/components/CornerControls';
 import { ToastOverlay } from '../src/components/Toast';
+import { RefusalToasts } from '../src/items/RefusalToasts';
 import { WalkthroughOverlay } from '../src/components/Walkthrough';
 import { playMusic, preloadSounds, stopMusic } from '../src/lib/sound';
 import { useAppFrame } from '../src/theme/responsive';
@@ -92,7 +93,8 @@ export default function RootLayout() {
 // (wrapped so the theme transition can photograph it), the wipe that sweeps
 // the old screen away when the theme flips, and the sound and dark-mode
 // switches floating over every screen — in that order, so the toggle's glyph keeps morphing on top
-// while the wipe passes underneath it. Then the toasts, and the modals over
+// while the wipe passes underneath it. Then the toasts (and what tells why an
+// item was turned away: RefusalToasts), and the modals over
 // everything: the walkthrough (first launch, and the menu's How to play), and
 // "Are you sure?" (ConfirmDialog.tsx).
 //
@@ -143,6 +145,7 @@ function Shell() {
         <ThemeTransition />
         <CornerControlsOverlay />
         <ToastOverlay />
+        <RefusalToasts />
         <DevOverlay />
         <WalkthroughOverlay />
         <ConfirmOverlay />

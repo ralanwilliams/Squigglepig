@@ -32,7 +32,12 @@ import type { Placement } from '../theme/skins';
 export type RosterPlayer = { name: string; avatar?: Avatar | null; done?: boolean; me?: boolean };
 
 const PIG: ImageWindow = { x: -0.15, y: -0.16, w: 0.9, h: 1.3 };
-const ASPECT = (PIG.w * 954) / (PIG.h * 900);
+// Just the pig's head, with room above it for a hat: a square, for a disc
+// (the game's tray: PigHead.tsx).
+export const PIG_HEAD: ImageWindow = { x: 0.042, y: -0.1225, w: 0.545, h: 0.578 };
+// A window's width over its height, on the art (954 × 900).
+const aspectOf = (win: ImageWindow) => (win.w * 954) / (win.h * 900);
+const ASPECT = aspectOf(PIG);
 // Where the pig's lower right is in that box (its body ends 560 px in, its
 // feet at the art's foot), for the ✓.
 const TICK_AT = { x: (560 / 954 - PIG.x) / PIG.w, y: (0.86 - PIG.y) / PIG.h };
@@ -48,13 +53,24 @@ const groundOnly = (a: Avatar | null | undefined): Avatar => {
 
 // One player's pig on its own, dressed as above, in a box `w` wide (its
 // height follows: PIG_FACE_ASPECT): the roster's, and the Pig Off's results.
+// `window` shows less of it (PIG_HEAD); what's outside it isn't clipped.
 export const PIG_FACE_ASPECT = ASPECT;
-export function PigFace({ avatar, w, faded }: { avatar?: Avatar | null; w: number; faded?: boolean }) {
+export function PigFace({
+  avatar,
+  w,
+  faded,
+  window = PIG,
+}: {
+  avatar?: Avatar | null;
+  w: number;
+  faded?: boolean;
+  window?: ImageWindow;
+}) {
   const styles = useThemedStyles(makeStyles);
   const dressed = useMemo(() => groundOnly(avatar), [avatar]);
   return (
-    <View style={[{ width: w, height: w / ASPECT }, faded && styles.waiting]}>
-      <Logo source={BARE_PIG} window={PIG} avatar={dressed} headOnly={false} omit={inSky} />
+    <View style={[{ width: w, height: w / aspectOf(window) }, faded && styles.waiting]}>
+      <Logo source={BARE_PIG} window={window} avatar={dressed} headOnly={false} omit={inSky} />
     </View>
   );
 }

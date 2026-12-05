@@ -24,15 +24,23 @@ import { useThemedStyles } from '../theme/theme';
 //   [ primary button       ]   Submit
 //   [ secondary (optional) ]   a row of smaller buttons (no screen has one now:
 //                              the drawing board has its Clear · Undo on it)
+//   [ tray (optional)      ]   the game's items (src/items/ItemTray.tsx), in a
+//                              game that has them
 //   [ footer               ]   Leave game
 //
 // In one column the same header sits above the focus, and the secondary buttons
 // share a row with the primary so the button row stays at the same height too.
+// The tray has a row of its own there, between the focus and the buttons.
+// Every work screen of a game with items has the tray, so they all keep the
+// same scale; a game without them looks as it always has.
 
 // Height of the top-element slot, in base dp (scaled by the UI scale): the
 // standard input height (PigInput's minHeight), so the prompt and guess boxes
 // match every other input and the drawing screen's card matches them.
 export const TOP_H = 44;
+// Height of the tray's slot, in base dp: a 44 dp button or head, its name
+// under it, and the aiming row's edges.
+const TRAY_H = 70;
 // The pig's share of the rail width (after the left inset).
 const PIG_SHARE = 0.55;
 // How far (base dp) the pig's hooves overlap the element below.
@@ -50,6 +58,7 @@ export function WorkStage({
   top,
   primary,
   secondary,
+  tray,
   footer,
 }: {
   focus: React.ReactNode;
@@ -64,6 +73,7 @@ export function WorkStage({
   top: React.ReactNode;
   primary: React.ReactNode;
   secondary?: React.ReactNode[];
+  tray?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   const ui = useUi();
@@ -111,10 +121,13 @@ export function WorkStage({
   const rowH = pigH - overlap; // the element starts here; the pig hangs over it
   const slotH = ui.sp(TOP_H);
   const gap = ui.sp(12);
+  const trayH = ui.sp(TRAY_H);
+  const traySlot = tray ? <View style={[styles.tray, { height: trayH }]}>{tray}</View> : null;
 
-  // Height of the TALLER variant (with secondary buttons). Handing it to every
-  // rail makes FitBox pick the same scale on each screen, so nothing shifts.
-  const fixedH = rowH + slotH + gap + ui.sp(44) + gap + ui.sp(44) + gap + ui.sp(36);
+  // Height of the TALLER variant (with secondary buttons, or the tray in
+  // their place). Handing it to every rail makes FitBox pick the same scale
+  // on each screen, so nothing shifts.
+  const fixedH = rowH + slotH + gap + ui.sp(44) + gap + (tray ? trayH : ui.sp(44)) + gap + ui.sp(36);
 
   const head = (
     <View>
@@ -151,6 +164,7 @@ export function WorkStage({
                 {secondaryRow.length ? (
                   <View style={[styles.buttons, { gap: ui.sp(10) }]}>{secondaryRow}</View>
                 ) : null}
+                {traySlot}
                 {footer}
               </View>
             </FitBox>
@@ -168,7 +182,7 @@ export function WorkStage({
   // screen too short to keep it clear.
   const gapP = ui.sp(24);
   const focusH = Math.round((railInner * 3) / 4);
-  const fixedHP = rowH + slotH + gapP + focusH + gapP + ui.sp(44) + gapP + ui.sp(36);
+  const fixedHP = rowH + slotH + gapP + focusH + gapP + (tray ? trayH + gapP : 0) + ui.sp(44) + gapP + ui.sp(36);
 
   return (
     <View style={[styles.safe, frame]}>
@@ -178,6 +192,7 @@ export function WorkStage({
           <View style={{ gap: gapP }}>
             {head}
             <View style={[styles.focusFixed, { height: focusH }]}>{focus}</View>
+            {traySlot}
             <View style={[styles.buttons, { gap: ui.sp(10) }]}>
               <View style={styles.flex}>{primary}</View>
               {secondaryRow}
@@ -203,4 +218,6 @@ const makeStyles = (t: Theme) => StyleSheet.create({
   pigRow: { flexDirection: 'row', alignItems: 'flex-start', overflow: 'visible', zIndex: 0 },
   timer: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   buttons: { flexDirection: 'row' },
+  // Over what's around it: a name held in the tray shows above it.
+  tray: { zIndex: 2, overflow: 'visible' },
 });

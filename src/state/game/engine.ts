@@ -6,7 +6,7 @@ import type { ClosedReason, Member, RoomMode, RoomPhase } from '../../lib/rooms'
 import type { Cell, Chain, Phase, Presence, Prev, Rules } from '../rules';
 import type { GameState, PigOff } from '../wire';
 import type { Ask, Play } from '../../items/plays';
-import type { Refusal } from '../../items/rules';
+import type { Refusal, StageNow } from '../../items/rules';
 import type { ConnStatus, EnterHow, EntryStatus, Handed, Refused, Turn } from './types';
 
 /**
@@ -156,8 +156,9 @@ function createRefs(path: string, avatar: Avatar) {
     // The items used this round, as the keeper allowed them (src/items/plays.ts).
     playsRef: ref<Play[]>([]),
     // This player's ask to use one, until the keeper answers or its stage ends,
-    // and the timer that asks again if no answer comes.
-    askRef: ref<{ ask: Ask; timer: Timer | null } | null>(null),
+    // the timer that asks again if no answer comes, and the one that stops
+    // the screen's clock waiting on it (./items.ts holdFor).
+    askRef: ref<{ ask: Ask; timer: Timer | null; hold: Timer | null } | null>(null),
     // The items this player holds. GameProvider keeps it current; one is used
     // up once the keeper has allowed it.
     inventoryRef: ref<Inventory>({ count: () => 0, spend: () => false }),
@@ -205,6 +206,7 @@ export type Setters = {
   setItemsOn: Setter<boolean>;
   setPlays: Setter<Play[]>;
   setAsking: Setter<Ask | null>;
+  setAskHold: Setter<boolean>;
   setRefused: Setter<Refused | null>;
 };
 
@@ -329,6 +331,7 @@ export type EngineFns = {
   forgetPlays: () => void;
   takePlays: (incoming: Play[], sameRound: boolean) => void;
   settleAsk: () => void;
+  itemStage: () => StageNow;
   playItem: (item: string, at?: string) => void;
   onAsk: (ask: Ask) => void;
   onPlay: (play: Play) => void;

@@ -3,7 +3,7 @@ import type { Entry, RoomMode } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Prev, Rules } from '../rules';
 import type { PigOff } from '../wire';
 import type { Ask, Play } from '../../items/plays';
-import type { Refusal } from '../../items/rules';
+import type { Refusal, StageNow } from '../../items/rules';
 
 export type ConnStatus = 'connecting' | 'connected' | 'error';
 
@@ -103,6 +103,14 @@ export type Game = {
   // clock doesn't run out until it has (Countdown `hold`), since its deadline
   // may be about to move.
   resuming: boolean;
+  // A game screen's clock doesn't run out while this is so (Countdown
+  // `hold`): the phone is `resuming`, or an item this player asked to use is
+  // still on its way (`asking`), so one asked for in the last second isn't
+  // used up after the turn has been handed in. Either may move the screen's
+  // deadline. An ask holds it no longer than the keeper waits on a
+  // last-second turn (HOST_GRACE past the player's deadline): the turn is
+  // handed in then, answer or not, so it still counts.
+  holdClock: boolean;
   // In-game items (src/items): whether this game has them (every player's app
   // knows them: ../rules gameHasItems); the items used this round, as the
   // keeper allowed them; this player's ask to use one, while it's on its way;
@@ -111,6 +119,10 @@ export type Game = {
   plays: Play[];
   asking: Ask | null;
   refused: Refused | null;
+  // The stage as this phone has it, for the item rules (src/items/rules.ts):
+  // what the tray works out which items and players it offers from, the
+  // same as an ask is checked against. Read it as the screen draws.
+  itemStage: () => StageNow;
   // Actions
   enterRoom: (room: string | null, username: string, how?: EnterHow) => Promise<EntryStatus>;
   // Back to the room's screen from elsewhere in the app (Home's Back to room).
