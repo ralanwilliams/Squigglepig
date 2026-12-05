@@ -9,6 +9,7 @@ import { LeaveButton } from '../src/components/LeaveButton';
 import { useGame } from '../src/state/GameContext';
 import { ItemTray } from '../src/items/ItemTray';
 import { useItemTray } from '../src/items/useItemTray';
+import { ClockNote } from '../src/items/ClockDelta';
 import { useMyAvatar } from '../src/avatar/avatar';
 import { TIMERS } from '../src/lib/timers';
 import { PHRASE_MAX } from '../src/lib/text';
@@ -35,7 +36,8 @@ const NAMES = 3;
 // the round reads as one continuous place. Like guessing, it keeps the turn it
 // opened on, and a prompt typed but not handed in when the clock runs out (or
 // the game moves on) is handed in then. In a game with items, they're in a
-// tray above Submit (on its side, under it), as on drawing and guessing.
+// tray above Submit (on its side, under it), and any change an item just
+// made to the clock under it, as on drawing and guessing.
 export default function Prompts() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
@@ -139,6 +141,7 @@ export default function Prompts() {
       until={clock.until}
       onExpire={handle}
       hold={holdClock}
+      clockNote={<ClockNote />}
       top={
         <PigInput
           style={[styles.field, ready && styles.done]}

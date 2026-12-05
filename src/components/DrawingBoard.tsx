@@ -6,7 +6,7 @@ import { ClearUndo, PILL_H, PILL_INSET, ZoomControl } from './CanvasControls';
 import { Stickers, Strokes } from './DrawingArt';
 import { BrushPicker } from './BrushPicker';
 import { StickerControls, StickerPicker, type StickerAct } from './StickerPicker';
-import { SPACE, STROKE, inkFor, type Drawing, type Sticker } from '../lib/drawing';
+import { SPACE, STROKE, WIDTHS, inkFor, type Drawing, type Sticker } from '../lib/drawing';
 import type { Brush } from '../state/brush';
 import { thinStroke } from '../lib/strokes';
 import { ZOOM_MAX, zoomSettle, zoomStep } from '../lib/zoom';
@@ -179,7 +179,18 @@ export type DrawingBoardHandle = {
   data: () => string;
 };
 
-export const DrawingBoard = forwardRef<DrawingBoardHandle, { store?: DrawingStore }>(function DrawingBoard({ store }, ref) {
+export type DrawingBoardProps = {
+  store?: DrawingStore;
+  // The brush held at its widest for now, whatever width it's set to (an
+  // in-game item: Sausage Fingers, src/items). The width set comes back after.
+  widest?: boolean;
+  // Laid over the drawing, under the controls, touches going through it to
+  // the drawing: what an in-game item does to it on this screen only (mud:
+  // src/items/CanvasEffects.tsx). It isn't in the drawing handed in.
+  overlay?: React.ReactNode;
+};
+
+export const DrawingBoard = forwardRef<DrawingBoardHandle, DrawingBoardProps>(function DrawingBoard({ store, widest, overlay }, ref) {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
   const own = useDrawingStore();
@@ -206,11 +217,12 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, { store?: DrawingStor
   const [picking, setPicking] = useState(false);
 
   // The width, for a player who has won Brush size (else every line is
-  // STROKE wide), and whether the slider is held: then the brush shows at its
-  // true size in the middle of the view.
+  // STROKE wide), or the widest while `widest` holds it there; and whether
+  // the slider is held: then the brush shows at its true size in the middle
+  // of the view.
   const sizes = owned.has(BRUSH_SIZE);
   const [widthNow, setWidthNow] = useState(kept.width.current);
-  const width = sizes ? widthNow : STROKE;
+  const width = widest ? WIDTHS.max : sizes ? widthNow : STROKE;
   const setWidth = (w: number) => {
     kept.width.current = w;
     setWidthNow(w);
@@ -218,6 +230,13 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, { store?: DrawingStor
   const widthRef = useRef(width);
   widthRef.current = width;
   const [sliding, setSliding] = useState(false);
+  // Held at its widest, the slider goes from the picker (BrushPicker
+  // `locked`): shut it, so it isn't left open on nothing to set.
+  useEffect(() => {
+    if (!widest) return;
+    setPicking(false);
+    setSliding(false);
+  }, [widest]);
 
   // The stickers this player can use (their packs), the ones on the drawing,
   // the undo history, the one selected (by key), and whether the tray is open.
@@ -704,6 +723,12 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, { store?: DrawingStor
           </Svg>
         </GestureDetector>
 
+        {overlay ? (
+          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+            {overlay}
+          </View>
+        ) : null}
+
         {/* Top-left: the brush, then the stickers (only what's been won). */}
         {brushes.length || sizes || available.length ? (
           <View pointerEvents="box-none" style={[styles.corner, { top: ui.sp(EDGE), left: ui.sp(EDGE), gap: ui.sp(6) }]}>
@@ -711,7 +736,7 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, { store?: DrawingStor
               <BrushPicker
                 brushes={brushes}
                 ink={ink}
-                size={sizes ? { width, onWidth: setWidth, onSliding: setSliding } : undefined}
+                size={sizes || widest ? { width, locked: widest, onWidth: setWidth, onSliding: setSliding } : undefined}
                 open={picking}
                 onOpen={() => {
                   setTray(false);
@@ -721,7 +746,7 @@ export const DrawingBoard = forwardRef<DrawingBoardHandle, { store?: DrawingStor
                 // up; drawing shuts it.
                 onPick={(id) => {
                   setInk(id);
-                  if (!sizes) setPicking(false);
+                  if (!sizes || widest) setPicking(false);
                 }}
                 ui={ui}
               />

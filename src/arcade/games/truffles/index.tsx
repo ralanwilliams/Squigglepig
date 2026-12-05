@@ -10,7 +10,8 @@ import { useFieldColors } from '../../fieldColors';
 import type { Game, RoundProps } from '../index';
 import { PIP, Truffle, makeField, type Look, type PileArt, type TruffleArt } from './art';
 import { fit, nearness, PIG, PILE, scentEvery, type Spot } from './layout';
-import { PigSprite, usePigWalk } from './Pig';
+import { PigSprite } from '../../../components/PigSprite';
+import { usePigWalk } from './Pig';
 import { FieldLight } from '../../FieldLight';
 import { Cheer, Hop } from '../../Cheer';
 

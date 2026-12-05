@@ -3,6 +3,7 @@ import Svg, { Circle, Ellipse, G, Path, Rect, Text as SvgText } from 'react-nati
 import { font } from '../theme/tokens';
 import type { Item } from './catalog';
 import { lookOf, type Look } from './look';
+import { GAIN, LOSS, MUD } from './palette';
 
 // An item's picture, `size` dp square, the same on every screen that shows
 // one: its card on the Rewards screen and the payout (through RewardThumb),
@@ -11,14 +12,12 @@ import { lookOf, type Look } from './look';
 // nothing here.
 //
 // Drawn on a 24 × 24 grid, in fixed colors with a dark outline, like a
-// sticker, so an item looks the same on every theme, light or dark.
+// sticker, so an item looks the same on every theme, light or dark (those
+// other screens use too are in palette.ts).
 const INK = '#1A1A1A';
-const MUD = '#6B4A2B';
 const SNOUT = '#F9BCCB';
 const SAUSAGE = '#C8643F';
 const BOLT = '#FFC83D';
-const GAIN = '#1B7F3A'; // white on it is 5.1:1
-const LOSS = '#C62828'; // white on it is 5.6:1
 
 export function ItemArt({ item, size }: { item: Pick<Item, 'aim' | 'effect'>; size: number }) {
   return (

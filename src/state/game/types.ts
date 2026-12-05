@@ -3,6 +3,7 @@ import type { Entry, RoomMode } from '../../lib/rooms';
 import type { Cell, Chain, Phase, Prev, Rules } from '../rules';
 import type { PigOff } from '../wire';
 import type { Ask, Play } from '../../items/plays';
+import type { Heard } from '../../items/effects';
 import type { Refusal, StageNow } from '../../items/rules';
 
 export type ConnStatus = 'connecting' | 'connected' | 'error';
@@ -117,6 +118,10 @@ export type Game = {
   // and the last ask turned away, with why.
   itemsOn: boolean;
   plays: Play[];
+  // The round's plays as this phone heard them happen, and when (its clock):
+  // what the screens show the effects of, as they land (src/items/effects.ts).
+  // Not those it only learned of catching up: their moment has passed.
+  heard: Heard[];
   asking: Ask | null;
   refused: Refused | null;
   // The stage as this phone has it, for the item rules (src/items/rules.ts):

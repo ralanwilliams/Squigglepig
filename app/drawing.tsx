@@ -6,6 +6,9 @@ import { LeaveButton } from '../src/components/LeaveButton';
 import { useGame } from '../src/state/GameContext';
 import { ItemTray } from '../src/items/ItemTray';
 import { useItemTray } from '../src/items/useItemTray';
+import { CanvasEffects } from '../src/items/CanvasEffects';
+import { ClockNote } from '../src/items/ClockDelta';
+import { useTimedOn } from '../src/items/useEffectsOnMe';
 import { TIMERS } from '../src/lib/timers';
 import { font, type Theme } from '../src/theme/tokens';
 import { useThemedStyles } from '../src/theme/theme';
@@ -18,12 +21,17 @@ import { useUi } from '../src/theme/responsive';
 // game's (turnEndsAt: the stage's, moved by any time items played on this
 // player, `turnTime`), held while the phone catches up after a trip out of
 // the app, or while an item it asked to use waits on its answer
-// (`holdClock`). In a game with items, they're in a tray under the canvas.
+// (`holdClock`). In a game with items, they're in a tray under the canvas,
+// and what the others throw at this player shows on it: mud over the
+// drawing, the brush held at its widest (src/items/CanvasEffects.tsx), and
+// any change to their clock under it (src/items/ClockDelta.tsx).
 export default function Drawing() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
   const { submitCell, prev, turn, turnEndsAt, turnTime, holdClock } = useGame();
   const tray = useItemTray();
+  const mud = useTimedOn('mud');
+  const brush = useTimedOn('widestBrush');
   const [myTurn] = useState(turn);
   const text = prev && 'text' in prev ? prev.text : '';
 
@@ -47,6 +55,9 @@ export default function Drawing() {
       hold={holdClock}
       header={header}
       tray={tray && <ItemTray tray={tray} />}
+      widest={brush !== null}
+      overlay={<CanvasEffects mud={mud} brush={brush} />}
+      clockNote={<ClockNote />}
       footer={<LeaveButton />}
     />
   );
