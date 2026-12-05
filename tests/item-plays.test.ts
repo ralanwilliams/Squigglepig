@@ -16,6 +16,7 @@ const play = (by: string, req: string, stage = 1, on = ['Cy']): Play => ({
   aim: 'one',
   effect: { type: 'mud', seconds: 8 },
   on,
+  seconds: {},
   round: 0,
   stage,
 });
@@ -109,6 +110,12 @@ describe('item messages, read off the channel', () => {
     assert.equal(asPlay({ ...play('Bo', 'r1'), on: [] }), null);
     assert.deepEqual(asPlays([play('Bo', 'r1'), { junk: true }, 'x']), [play('Bo', 'r1')]);
     assert.deepEqual(asPlays('not a list'), []);
+  });
+
+  test('how far a play moved each clock, in whole seconds, by name', () => {
+    const moved = { ...play('Bo', 'r1'), effect: { type: 'time', seconds: -30 }, seconds: { ' Cy ': -2, Dee: 1.5, Eve: 'x', Fay: 9999 } };
+    assert.deepEqual(asPlay(moved)?.seconds, { Cy: -2 });
+    assert.deepEqual(asPlay({ ...play('Bo', 'r1'), seconds: undefined })?.seconds, {});
   });
 
   test('why an ask was turned away, if it is a reason this app knows', () => {

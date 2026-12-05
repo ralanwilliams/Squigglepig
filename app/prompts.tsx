@@ -22,9 +22,11 @@ const NAMES = 3;
 // nobody is ever handed their own. The focus is who's in: the round's
 // players as their own pigs, dressed as they've dressed them, each with a ✓
 // once their prompt is in (PigRoster). Once this player's is in, Submit gives
-// way to Player ready and the line under the pigs says who's still writing;
-// when everyone's prompt is in (or the clock runs out, and a stand-in takes
-// the place of any that aren't) the drawing starts for everyone at once.
+// way to Player ready, the line under the pigs says who's still writing, and
+// the clock counts down to when the last of them runs out of time (as the
+// waiting screen's does after drawing or guessing). When everyone's prompt
+// is in (or the clock runs out, and a stand-in takes the place of any that
+// aren't) the drawing starts for everyone at once.
 //
 // Same WorkStage frame as drawing and guessing: the pig peeks over the prompt
 // box with the timer beside it, and Submit sits where it does on those, so
@@ -34,7 +36,22 @@ const NAMES = 3;
 export default function Prompts() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { submitCell, turn, turnEndsAt, resuming, round, roster, players: inRoom, chains, username, avatars, away } = useGame();
+  const {
+    submitCell,
+    turn,
+    turnEndsAt,
+    turnTime,
+    stageEndsAt,
+    stageTime,
+    resuming,
+    round,
+    roster,
+    players: inRoom,
+    chains,
+    username,
+    avatars,
+    away,
+  } = useGame();
   const myAvatar = useMyAvatar();
   const [myTurn] = useState(turn);
   const [draft, setDraft] = useState('');
@@ -54,6 +71,11 @@ export default function Prompts() {
   const roomHasIt = !!mine && mine.author === username;
   const ready = !!sentText || roomHasIt;
   const shown = sentText || (roomHasIt ? mine.text : '');
+  // This player's own clock while they write (time items played on them move
+  // it), then the stage's: the two part once anyone uses one.
+  const clock = ready
+    ? { until: stageEndsAt, seconds: TIMERS.prompt + stageTime }
+    : { until: turnEndsAt, seconds: TIMERS.prompt + turnTime };
 
   const handle = () => {
     if (!typed.current || sent.current || ready) return;
@@ -109,8 +131,8 @@ export default function Prompts() {
   return (
     <WorkStage
       focus={focus}
-      timeLimit={TIMERS.prompt}
-      until={turnEndsAt}
+      timeLimit={clock.seconds}
+      until={clock.until}
       onExpire={handle}
       hold={resuming}
       top={

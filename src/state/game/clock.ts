@@ -1,5 +1,6 @@
 import { BACKUP_AFTER, BACKUP_STAGGER, HOST_GRACE, PIG_OFF, TIMERS, pigOffTime } from '../../lib/timers';
-import { isGameOn, isTurnPhase, type Phase } from '../rules';
+import { deadlineOf, lastDeadline } from '../../items/time';
+import { isGameOn, isTurnPhase, stillToGo, type Phase } from '../rules';
 import type { Engine, EngineFns } from './engine';
 import { turnKey } from './types';
 
@@ -22,10 +23,15 @@ export function installClock(e: Engine) {
     stageRef,
     revealIndexRef,
     chainsRef,
+    rosterRef,
+    skipRef,
+    playsRef,
+    usernameRef,
     advancedForRef,
     setPhase,
     setStageStart,
     setTurnEndsAt,
+    setStageEndsAt,
   } = e;
 
   // What the keeper does to move the game on, a phone standing in for it can
@@ -66,12 +72,27 @@ export function installClock(e: Engine) {
     return () => {};
   };
 
+  // ---- When the stage runs out ----
+  // Every player's turn starts as long as the stage, and the time items
+  // played on them move it (src/items/time.ts). All on this phone's clock.
+  // When the stage's own time runs out, before any items.
+  const stageEnd = () => stageStartedAtRef.current + durationFor(phaseRef.current) * 1000;
+  // When `name`'s turn runs out.
+  const turnDeadline = (name: string) =>
+    deadlineOf(stageEnd(), playsRef.current, roundRef.current, stageRef.current, name);
+  // When the stage is over, and the keeper moves the game on: in a turn,
+  // once the last player still at it has run out of time; otherwise at its
+  // own end.
+  const stageOver = () => {
+    if (!isTurnPhase(phaseRef.current)) return stageEnd();
+    const working = stillToGo(rosterRef.current, chainsRef.current, stageRef.current, skipRef.current);
+    return lastDeadline(stageEnd(), playsRef.current, roundRef.current, stageRef.current, working);
+  };
+
   const armForCurrentStage = (fullDuration: boolean) => {
     const p = phaseRef.current;
     if (p === 'lobby' || p === 'gameover') return;
-    const remaining = fullDuration
-      ? durationFor(p)
-      : durationFor(p) - (Date.now() - stageStartedAtRef.current) / 1000;
+    const remaining = fullDuration ? durationFor(p) : (stageOver() - Date.now()) / 1000;
     startClock(remaining + HOST_GRACE, forceFor(p));
   };
 
@@ -82,18 +103,31 @@ export function installClock(e: Engine) {
     setPhase(p);
     stageStartedAtRef.current = Date.now();
     setStageStart(stageStartedAtRef.current);
-    setEndsAt(stageStartedAtRef.current + durationFor(p) * 1000);
+    showDeadlines();
     armForCurrentStage(true);
     e.armJudgeWait();
     e.settleAsk();
   };
 
-  // When the stage on screen runs out, on this phone's clock; noted against
-  // this player's turn too, so one handed in long after can be told (isLate).
-  const setEndsAt = (endsAt: number) => {
-    setTurnEndsAt(endsAt);
+  // What the screens show of the clock: when this player's turn runs out
+  // (their own deadline; with no turn, the stage's end), and when the stage
+  // does, for the waiting screen. The turn's is noted against it too, so one
+  // handed in long after can be told (isLate).
+  const showDeadlines = () => {
     const t = e.currentTurn();
-    if (t) deadlinesRef.current.set(turnKey(t), endsAt);
+    const mine = t ? turnDeadline(usernameRef.current) : stageOver();
+    setTurnEndsAt(mine);
+    setStageEndsAt(stageOver());
+    if (t) deadlinesRef.current.set(turnKey(t), mine);
+  };
+
+  // The stage's deadlines have moved (an item played, a turn handed in, a
+  // player taken out of the rotation): the screens' clocks follow, and a
+  // keeper's timer is set again for the stage's new end.
+  const retime = () => {
+    if (!isTurnPhase(phaseRef.current)) return;
+    showDeadlines();
+    if (clockTimerRef.current) armForCurrentStage(false);
   };
 
   // ---- The clock's backup ----
@@ -113,7 +147,7 @@ export function installClock(e: Engine) {
   const clockJob = (): { key: string; at: number | null; act: () => void } | null => {
     const p = phaseRef.current;
     const id = `${p}:${roundRef.current}:${stageRef.current}:${revealIndexRef.current}:${stageStartedAtRef.current}`;
-    const timeUp = stageStartedAtRef.current + (durationFor(p) + HOST_GRACE) * 1000;
+    const timeUp = stageOver() + HOST_GRACE * 1000;
     const job = (ready: boolean, act: () => void) =>
       ready ? { key: `${id}:ready`, at: null, act } : { key: id, at: timeUp, act };
     if (isTurnPhase(p)) return job(e.stageSettled(), e.forceAdvance);
@@ -159,7 +193,9 @@ export function installClock(e: Engine) {
     durationFor,
     armForCurrentStage,
     beginStage,
-    setEndsAt,
+    stageEnd,
+    showDeadlines,
+    retime,
     watchClock,
   } satisfies Partial<EngineFns>);
 }

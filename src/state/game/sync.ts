@@ -285,7 +285,7 @@ export function installSync(e: Engine) {
           : Date.now() - st.stageStartedAt;
       stageStartedAtRef.current = Date.now() - elapsed;
       setStageStart(stageStartedAtRef.current);
-      e.setEndsAt(stageStartedAtRef.current + e.durationFor(p) * 1000);
+      e.showDeadlines();
       if (isKeeperRef.current) e.armForCurrentStage(false);
       e.armJudgeWait(); // a chain at the reveal came up that long ago
     }

@@ -27,14 +27,15 @@ const NAMES = 6;
 
 // Where a player lands after handing in their turn (or when spectating a round
 // they aren't part of). While a round's prompts, or a drawing or guessing
-// turn, are under way, it says who's still at it (and who of them is away), and how long they have left:
-// the game's own clock for the stage, which the keeper moves the game on by.
+// turn, are under way, it says who's still at it (and who of them is away),
+// and how long until the last of them runs out of time (stageEndsAt: time
+// items move it), which the keeper moves the game on by.
 // Once everyone's in, that the game's moving on. Uses the shared two-pane
 // Stage so the pig stays in the same spot as every other screen; the message
 // and leave link sit on the right.
 export default function Waiting() {
   const ui = useUi();
-  const { phase, stillWorking, away, turnEndsAt } = useGame();
+  const { phase, stillWorking, away, stageEndsAt } = useGame();
   const turn = phase === 'prompts' || phase === 'draw' || phase === 'caption';
   const seconds = phase === 'prompts' ? TIMERS.prompt : phase === 'draw' ? TIMERS.draw : TIMERS.caption;
   const label = phase === 'prompts' ? 'Still writing' : phase === 'draw' ? 'Still drawing' : 'Still guessing';
@@ -48,8 +49,8 @@ export default function Waiting() {
           <Heading>Please wait while the geniuses are at work.</Heading>
           {turn && stillWorking.length > 0 ? (
             <>
-              {turnEndsAt > 0 ? (
-                <Countdown seconds={seconds} until={turnEndsAt} />
+              {stageEndsAt > 0 ? (
+                <Countdown seconds={seconds} until={stageEndsAt} />
               ) : null}
               <NoteCard label={label}>
                 {names.join(', ') + (more > 0 ? ` and ${more} more` : '')}

@@ -83,12 +83,21 @@ export type Game = {
   // The round number, from 0.
   round: number;
   // This player's turn this stage (null between turns, or watching), and when
-  // its clock runs out (epoch ms, this phone's time).
+  // its clock runs out (epoch ms, this phone's time): the stage's, moved by
+  // the time items played on them (`turnTime`, seconds: + gained, − lost).
+  // Between turns, or watching, when the stage runs out.
   turn: Turn | null;
   turnEndsAt: number;
+  turnTime: number;
+  // When the stage runs out: once the last player still at their turn has
+  // run out of time, its own end moved as far as their clock has (`stageTime`,
+  // seconds). What a player whose turn is in counts down to: the waiting
+  // screen, and the prompts screen once their prompt is in.
+  stageEndsAt: number;
+  stageTime: number;
   // Who in the round is still writing, drawing or guessing this stage, oldest first,
   // this player aside (../rules stillToGo): the waiting screen lists them,
-  // with the time they have left (turnEndsAt).
+  // with the time until the last of them runs out (stageEndsAt).
   stillWorking: string[];
   // Back from a trip out of the app and still catching up: a game screen's
   // clock doesn't run out until it has (Countdown `hold`), since its deadline

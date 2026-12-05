@@ -242,7 +242,12 @@ export function installTurns(e: Engine) {
     if (phaseRef.current === 'reveal' && chain === revealIndexRef.current && rulingsRef.current[s] !== undefined) return;
     chainsRef.current[chain].cells[s] = mergeCell(chainsRef.current[chain].cells[s], cell) as Cell;
     setChains(chainsRef.current.map((c) => ({ cells: [...c.cells] })));
-    if (s === stageRef.current) maybeAdvanceStage();
+    if (s === stageRef.current) {
+      maybeAdvanceStage();
+      // One fewer still at it: the stage may now end sooner (a player who'd
+      // gained time handed in early).
+      e.retime();
+    }
     e.changed();
   };
 

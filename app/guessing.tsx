@@ -22,7 +22,7 @@ import { TIMERS } from '../src/lib/timers';
 // screen it keeps the turn it opened on, and a guess typed but not handed in
 // when the game moves on is handed in as the screen closes.
 export default function Guessing() {
-  const { submitCell, passTurn, prev, turn, turnEndsAt, resuming } = useGame();
+  const { submitCell, passTurn, prev, turn, turnEndsAt, turnTime, resuming } = useGame();
   const [myTurn] = useState(turn);
   const [guess, setGuess] = useState('');
   const drawing = prev && prev.kind === 'drawing' ? prev.data : '';
@@ -71,7 +71,7 @@ export default function Guessing() {
   return (
     <WorkStage
       focus={focus}
-      timeLimit={TIMERS.caption}
+      timeLimit={TIMERS.caption + turnTime}
       until={turnEndsAt}
       onExpire={onExpire}
       hold={resuming}

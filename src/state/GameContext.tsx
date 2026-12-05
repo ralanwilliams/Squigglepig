@@ -96,7 +96,10 @@ export function useGame(): Game {
  * player asks to use one, the keeper allows it (to everyone) or turns it
  * away (to the player), and the item is used up on the player's phone only
  * once it hears the yes. A game has items only if every player's app knows
- * them (./rules gameHasItems).
+ * them (./rules gameHasItems). Time items move a player's own clock: each
+ * turn runs out at the stage's end moved by the time played on that player,
+ * and the stage ends once the last player still at it has run out
+ * (./game/clock.ts, src/items/time.ts).
  *
  * The provider itself only holds what the screens see (React state), and
  * hands the game's engine (./game/engine.ts) the app's comings and goings.
@@ -129,6 +132,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   // time), for the drawing and guessing screens.
   const [turn, setTurn] = useState<Turn | null>(null);
   const [turnEndsAt, setTurnEndsAt] = useState(0);
+  const [stageEndsAt, setStageEndsAt] = useState(0);
   const [judgeWait, setJudgeWait] = useState('');
   const [resuming, setResuming] = useState(false);
   const [rules, setRules] = useState<Rules>(1);
@@ -172,6 +176,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setStageStart,
         setTurn,
         setTurnEndsAt,
+        setStageEndsAt,
         setJudgeWait,
         setResuming,
         setRules,
@@ -286,8 +291,10 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     status,
     gameNames,
     phase,
+    round,
     stage,
     chains,
+    plays,
     revealIndex,
     judgeWait,
     roster: e.rosterRef.current,
@@ -330,6 +337,9 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         round,
         turn,
         turnEndsAt,
+        turnTime: view.turnTime,
+        stageEndsAt,
+        stageTime: view.stageTime,
         stillWorking: view.stillWorking,
         resuming,
         itemsOn,

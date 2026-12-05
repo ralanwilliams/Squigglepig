@@ -1,6 +1,7 @@
 import { isTurnPhase, stillToGo, type Chain, type Phase } from '../state/rules';
 import { EFFECTS, itemById, type Item } from './catalog';
 import { hitsOn, playFor, playsAt, type Ask, type Play } from './plays';
+import { deadlineOf, moveFor } from './time';
 
 // Who can use which item, when, and at whom: what the keeper of the game's
 // clock checks before it allows a play (./plays.ts), and what a phone checks
@@ -13,13 +14,18 @@ import { hitsOn, playFor, playsAt, type Ask, type Play } from './plays';
 //  - Only while writing prompts, drawing or guessing: never at the reveal or
 //    in a Pig Off. And only in the stages its effect works in (catalog.ts
 //    EFFECTS): mud while drawing, a clock while doing anything.
-//  - Only by a player still at their turn: not one who has handed it in.
+//  - Only by a player still at their turn, with time left: not one who has
+//    handed it in, or whose time has run out.
 //  - One item a player a stage.
-//  - Thrown at one player: someone else in the round, still at their turn,
-//    with the app open, and hit fewer than HITS_A_STAGE times this stage.
-//  - Thrown at everyone (Lightning): it lands on everyone else still at
-//    their turn, away or not, but not anyone already hit HITS_A_STAGE times.
-//    With nobody to land on it isn't used.
+//  - Thrown at one player: someone else in the round, still at their turn
+//    with time left, with the app open, and hit fewer than HITS_A_STAGE
+//    times this stage.
+//  - Thrown at everyone (Lightning): it lands on everyone else it could be
+//    thrown at, away or not: so not on anyone already hit HITS_A_STAGE
+//    times, nor at the floor (below). With nobody to land on it isn't used.
+//  - Time taken off a player never leaves them under TIME_FLOOR seconds
+//    (./time.ts moveFor): it takes only what's above it, and one with no
+//    more than that left can't be hit by it.
 
 // The most times one player can be hit in a stage.
 export const HITS_A_STAGE = 2;
@@ -34,10 +40,11 @@ export const HITS_A_STAGE = 2;
 //   done    — the one aimed at has handed their turn in;
 //   away    — the one aimed at doesn't have the app open;
 //   hits    — the one aimed at has been hit HITS_A_STAGE times this stage;
+//   low     — time taken off one with TIME_FLOOR seconds or fewer left;
 //   nobody  — Lightning, with nobody left it could land on.
 // Listed once, here: the channel reads a refusal against this list
 // (src/state/wire.ts asRefusal).
-export const REFUSALS = ['off', 'stage', 'item', 'turn', 'used', 'target', 'done', 'away', 'hits', 'nobody'] as const;
+export const REFUSALS = ['off', 'stage', 'item', 'turn', 'used', 'target', 'done', 'away', 'hits', 'low', 'nobody'] as const;
 export type Refusal = (typeof REFUSALS)[number];
 
 // The stage being played, as a phone has it.
@@ -51,11 +58,20 @@ export type StageNow = {
   skip: Set<string>; // out of the round's rotation (src/state/rules.ts computeSkips)
   here: string[]; // the players with the app open
   plays: readonly Play[]; // the round's, so far
+  endsAt: number; // when the stage's own time runs out (epoch ms, this phone's clock), before any items
+  now: number; // this phone's clock, as it checks
 };
 
 // Who's still at their turn (src/state/rules.ts stillToGo).
 const atTurn = (s: StageNow) => stillToGo(s.roster, s.chains, s.stage, s.skip);
 const hitsNow = (s: StageNow, name: string) => hitsOn(playsAt(s.plays, s.round, s.stage), name);
+// The seconds left on `name`'s clock (./time.ts deadlineOf).
+const leftFor = (s: StageNow, name: string) => (deadlineOf(s.endsAt, s.plays, s.round, s.stage, name) - s.now) / 1000;
+// How far `item` would move `name`'s clock now: 0 for an item that isn't a
+// time item, or a loss that would meet the floor at once.
+const moveOn = (s: StageNow, item: Item, name: string) =>
+  item.effect.type === 'time' ? moveFor(item.effect.seconds, leftFor(s, name)) : 0;
+const takesTime = (item: Item) => item.effect.type === 'time' && item.effect.seconds < 0;
 
 // Whether `by` can use `item` now, whoever it's aimed at: null if they can,
 // else why not.
@@ -63,32 +79,46 @@ export function canUse(s: StageNow, by: string, item: Item | undefined): Refusal
   if (!s.items) return 'off';
   if (!isTurnPhase(s.phase)) return 'stage';
   if (!item || !EFFECTS[item.effect.type].stages.includes(s.phase)) return 'item';
-  if (!atTurn(s).includes(by)) return 'turn';
+  if (!atTurn(s).includes(by) || leftFor(s, by) <= 0) return 'turn';
   if (playsAt(s.plays, s.round, s.stage).some((p) => p.by === by)) return 'used';
   return null;
 }
 
-// Whether `by` can throw an item at `name` now: null if they can, else why not.
-export function canHit(s: StageNow, by: string, name: string): Refusal | null {
+// Whether `item` (any item, if none is named), thrown by `by`, could land on
+// `name` now, whether or not they have the app open: null if it could, else
+// why not. Lightning lands on everyone this lets through (landsOn).
+function reaches(s: StageNow, by: string, name: string, item?: Item): Refusal | null {
   if (!name || name === by || !s.roster.includes(name) || s.skip.has(name)) return 'target';
-  if (!atTurn(s).includes(name)) return 'done';
-  if (!s.here.includes(name)) return 'away';
+  if (!atTurn(s).includes(name) || leftFor(s, name) <= 0) return 'done';
   if (hitsNow(s, name) >= HITS_A_STAGE) return 'hits';
+  if (item && takesTime(item) && moveOn(s, item, name) === 0) return 'low';
   return null;
 }
 
-// Who `item`, used by `by` (aimed at `at`, if at one player), lands on.
-export function landsOn(s: StageNow, by: string, item: Item, at: string): { on: string[] } | { why: Refusal } {
+// Whether `by` can throw `item` at `name` now (any item, if none is named):
+// null if they can, else why not. Only at a player with the app open.
+export function canHit(s: StageNow, by: string, name: string, item?: Item): Refusal | null {
+  return reaches(s, by, name, item) ?? (s.here.includes(name) ? null : 'away');
+}
+
+// Who `item`, used by `by` (aimed at `at`, if at one player), lands on, and
+// how far it moves each one's clock, if it's a time item.
+type Landing = { on: string[]; seconds: Record<string, number> };
+export function landsOn(s: StageNow, by: string, item: Item, at: string): Landing | { why: Refusal } {
+  const landing = (on: string[]): Landing => ({
+    on,
+    seconds: item.effect.type === 'time' ? Object.fromEntries(on.map((name) => [name, moveOn(s, item, name)])) : {},
+  });
   switch (item.aim) {
     case 'self':
-      return { on: [by] };
+      return landing([by]);
     case 'one': {
-      const why = canHit(s, by, at);
-      return why ? { why } : { on: [at] };
+      const why = canHit(s, by, at, item);
+      return why ? { why } : landing([at]);
     }
     case 'all': {
-      const on = atTurn(s).filter((name) => name !== by && hitsNow(s, name) < HITS_A_STAGE);
-      return on.length ? { on } : { why: 'nobody' };
+      const on = atTurn(s).filter((name) => reaches(s, by, name, item) === null);
+      return on.length ? landing(on) : { why: 'nobody' };
     }
   }
 }
@@ -107,5 +137,6 @@ export function answer(s: StageNow, ask: Ask): { play: Play } | { why: Refusal }
   const landed = landsOn(s, ask.by, item, ask.at);
   if ('why' in landed) return landed;
   const { id, aim, effect } = item;
-  return { play: { req: ask.req, by: ask.by, item: id, aim, effect, on: landed.on, round: s.round, stage: s.stage } };
+  const { on, seconds } = landed;
+  return { play: { req: ask.req, by: ask.by, item: id, aim, effect, on, seconds, round: s.round, stage: s.stage } };
 }
