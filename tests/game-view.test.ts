@@ -1,6 +1,8 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { deriveView, rosterRows, type ViewInput } from '../src/state/game/view';
+import { chainForStage } from '../src/state/rules';
+import type { Play } from '../src/items/plays';
 import { chain, drawing, members, prompt } from './helpers/game';
 
 // What the screens see that's worked out from the game (src/state/game/view.ts).
@@ -16,8 +18,10 @@ const input = (over: Partial<ViewInput> = {}): ViewInput => ({
   status: 'connected',
   gameNames: [],
   phase: 'lobby',
+  round: 0,
   stage: 0,
   chains: [],
+  plays: [],
   revealIndex: 0,
   judgeWait: '',
   roster: [],
@@ -116,6 +120,51 @@ describe('still working', () => {
 
   test('nobody outside a turn stage', () => {
     assert.deepEqual(deriveView(input({ phase: 'reveal', roster, chains: [chain(), chain(), chain()] })).stillWorking, []);
+  });
+});
+
+describe('how far time items have moved the clocks', () => {
+  const roster = ['Ann', 'Bob', 'Cat'];
+  // Drawing (round 0, stage 1): Bob gained 30 s, and Ann took 15 off Cat.
+  const move = (by: string, seconds: Record<string, number>): Play => ({
+    req: `${by}1`,
+    by,
+    item: 'item.plus30',
+    aim: 'self',
+    effect: { type: 'time', seconds: 30 },
+    on: Object.keys(seconds),
+    seconds,
+    round: 0,
+    stage: 1,
+  });
+  const plays = [move('Bob', { Bob: 30 }), move('Ann', { Cat: -15 })];
+  const prompts = () => roster.map((name) => chain(prompt(`${name}'s`, name)));
+  const drawingStage = (over: Partial<ViewInput> = {}) => input({ phase: 'draw', stage: 1, roster, chains: prompts(), plays, ...over });
+  // The same stage with these players' drawings in.
+  const handedIn = (...names: string[]) => {
+    const chains = prompts();
+    for (const name of names) chains[chainForStage(roster.indexOf(name), 1, roster.length)].cells[1] = drawing(name);
+    return chains;
+  };
+
+  test("this player's clock, by the time played on them", () => {
+    assert.equal(deriveView(drawingStage({ username: 'Bob' })).turnTime, 30);
+    assert.equal(deriveView(drawingStage({ username: 'Cat' })).turnTime, -15);
+    assert.equal(deriveView(drawingStage()).turnTime, 0, 'Ann used an item, but none was played on her');
+  });
+
+  test("the stage's end, as far as the clock of whoever still at it has the most time", () => {
+    assert.equal(deriveView(drawingStage()).stageTime, 30);
+    assert.equal(deriveView(drawingStage({ chains: handedIn('Bob') })).stageTime, 0, 'Bob is in: Ann has the whole time');
+    assert.equal(deriveView(drawingStage({ chains: handedIn('Ann', 'Bob') })).stageTime, -15, 'only Cat is still at it');
+    assert.equal(deriveView(drawingStage({ chains: handedIn('Ann', 'Bob', 'Cat') })).stageTime, 0);
+  });
+
+  test("another stage's, or none outside a turn stage", () => {
+    assert.equal(deriveView(drawingStage({ phase: 'caption', stage: 2, chains: [] })).stageTime, 0);
+    const reveal = deriveView(drawingStage({ phase: 'reveal', username: 'Bob' }));
+    assert.equal(reveal.turnTime, 0);
+    assert.equal(reveal.stageTime, 0);
   });
 });
 

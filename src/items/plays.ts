@@ -20,7 +20,9 @@ export type Ask = { req: string; by: string; item: string; at: string; round: nu
 // so a phone plays it the same as everyone else even if its app is older
 // than the item: one added later that does what another already does (a
 // −10 s) needs no new version of the game. A new kind of effect does
-// (src/state/rules.ts PROTOCOL).
+// (src/state/rules.ts PROTOCOL). `seconds` is how far it moved each clock it
+// landed on, as the keeper worked it out (./time.ts moveFor): a time item's
+// full amount, or less where a loss met the floor. Nothing for other items.
 export type Play = {
   req: string;
   by: string;
@@ -28,6 +30,7 @@ export type Play = {
   aim: Aim;
   effect: Effect;
   on: string[];
+  seconds: Record<string, number>;
   round: number;
   stage: number;
 };

@@ -13,12 +13,13 @@ import { useUi } from '../src/theme/responsive';
 // the first pass, or the previous player's caption after that) they were handed.
 // The screen keeps the turn it opened on, so the drawing goes to that turn
 // whenever it's handed in (state/game/turns.ts submitCell), and its clock is the
-// game's (turnEndsAt), held while the phone catches up after a trip out of
+// game's (turnEndsAt: the stage's, moved by any time items played on this
+// player, `turnTime`), held while the phone catches up after a trip out of
 // the app (`resuming`).
 export default function Drawing() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { submitCell, prev, turn, turnEndsAt, resuming } = useGame();
+  const { submitCell, prev, turn, turnEndsAt, turnTime, resuming } = useGame();
   const [myTurn] = useState(turn);
   const text = prev && 'text' in prev ? prev.text : '';
 
@@ -37,7 +38,7 @@ export default function Drawing() {
   return (
     <PigCanvas
       onSubmit={(data, closing) => submitCell(data, myTurn, closing)}
-      timeLimit={TIMERS.draw}
+      timeLimit={TIMERS.draw + turnTime}
       until={turnEndsAt}
       hold={resuming}
       header={header}

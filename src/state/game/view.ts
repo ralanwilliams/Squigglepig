@@ -1,4 +1,6 @@
 import type { Member, RoomMode } from '../../lib/rooms';
+import type { Play } from '../../items/plays';
+import { lastTime, timeFor } from '../../items/time';
 import {
   chainOwner,
   effectiveLeader,
@@ -12,8 +14,8 @@ import {
 import type { ConnStatus } from './types';
 
 // What the screens see that's worked out from the game rather than kept:
-// who's here and who's away, the host, who judges. Pure, so it's tested on
-// its own (tests/game-view.test.ts).
+// who's here and who's away, the host, who judges, how far time items have
+// moved the clocks. Pure, so it's tested on its own (tests/game-view.test.ts).
 export type ViewInput = {
   username: string;
   members: Member[];
@@ -22,8 +24,10 @@ export type ViewInput = {
   status: ConnStatus;
   gameNames: string[];
   phase: Phase;
+  round: number;
   stage: number;
   chains: Chain[];
+  plays: readonly Play[]; // the in-game items used this round
   revealIndex: number;
   judgeWait: string;
   roster: string[]; // this round's
@@ -38,6 +42,8 @@ export type View = {
   away: string[];
   departed: string[];
   stillWorking: string[];
+  turnTime: number;
+  stageTime: number;
   host: string;
   canStart: boolean;
   outdated: string[];
@@ -70,7 +76,13 @@ export function deriveView(v: ViewInput): View {
     v.status === 'connected' && v.presentIds.length ? active.filter((m) => !here.has(m.id)).map((m) => m.name) : [];
   const departed = v.members.length ? v.gameNames.filter((n) => !players.includes(n)) : [];
   // Who's still at this stage's turn (`chains` moves as each turn comes in).
-  const stillWorking = isTurnPhase(v.phase) ? stillToGo(v.roster, v.chains, v.stage, v.skip, v.username) : [];
+  const turnStage = isTurnPhase(v.phase);
+  const stillWorking = turnStage ? stillToGo(v.roster, v.chains, v.stage, v.skip, v.username) : [];
+  // The seconds time items have moved this player's clock this stage, and
+  // the stage's end (src/items/time.ts): the same as ./clock.ts works its
+  // deadlines out from.
+  const turnTime = turnStage ? timeFor(v.plays, v.round, v.stage, v.username) : 0;
+  const stageTime = turnStage ? lastTime(v.plays, v.round, v.stage, stillToGo(v.roster, v.chains, v.stage, v.skip)) : 0;
 
   // The host is the longest in, away or not; while they're away, anyone here
   // can start the game.
@@ -98,6 +110,8 @@ export function deriveView(v: ViewInput): View {
     away,
     departed,
     stillWorking,
+    turnTime,
+    stageTime,
     host,
     canStart,
     outdated,

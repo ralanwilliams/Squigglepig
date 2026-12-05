@@ -103,11 +103,13 @@ export function Countdown({
 // state (or a ref) so it is computed once per screen, not once per render.
 export const deadlineIn = (seconds: number) => Date.now() + seconds * 1000;
 
-// A game screen's deadline: the game's own for the stage (useGame
-// turnEndsAt, set by src/state/game/clock.ts setEndsAt), so a screen that opened late, or a phone back in the room
-// mid-stage, counts down only what's left. If that has already passed, or is
-// further off than the whole `seconds` (a clock out of step), the whole
-// `seconds` from now instead: the host's clock moves the game on either way.
+// A game screen's deadline: the game's own for the turn (useGame
+// turnEndsAt, set by src/state/game/clock.ts showDeadlines), so a screen that
+// opened late, or a phone back in the room mid-stage, counts down only what's
+// left. If that has already passed, or is further off than the whole
+// `seconds` (a clock out of step), the whole `seconds` from now instead: the
+// host's clock moves the game on either way. A turn's whole `seconds`
+// include any time items have added or taken (useGame turnTime).
 export const deadlineFor = (seconds: number, endsAt?: number) =>
   isComing(seconds, endsAt) ? endsAt! : deadlineIn(seconds);
 const isComing = (seconds: number, endsAt?: number) => !!endsAt && endsAt > Date.now() && endsAt <= deadlineIn(seconds);

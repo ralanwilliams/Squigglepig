@@ -196,6 +196,7 @@ export type Setters = {
   setStageStart: Setter<number>;
   setTurn: Setter<Turn | null>;
   setTurnEndsAt: Setter<number>;
+  setStageEndsAt: Setter<number>;
   setJudgeWait: Setter<string>;
   setResuming: Setter<boolean>;
   setRules: Setter<Rules>;
@@ -259,7 +260,9 @@ export type EngineFns = {
   durationFor: (p: Phase) => number;
   armForCurrentStage: (fullDuration: boolean) => void;
   beginStage: (p: Phase) => void;
-  setEndsAt: (endsAt: number) => void;
+  stageEnd: () => number;
+  showDeadlines: () => void;
+  retime: () => void;
   watchClock: () => void;
   // sync.ts
   resync: (now?: boolean) => void;

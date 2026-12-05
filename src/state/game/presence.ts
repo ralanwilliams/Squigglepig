@@ -137,6 +137,7 @@ export function installPresence(e: Engine) {
     membersRef.current = [...list].sort((a, b) => a.joinedAt - b.joinedAt || a.name.localeCompare(b.name));
     setMembersState(membersRef.current);
     computeSkips();
+    e.retime(); // a player taken out of the rotation isn't waited for
     if (elect) updateKeeper();
   };
 

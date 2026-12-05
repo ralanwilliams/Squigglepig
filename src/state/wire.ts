@@ -177,6 +177,17 @@ function asEffect(v: unknown): Effect | null {
   if (f.type !== 'time' && seconds < 0) return null;
   return { type: f.type, seconds } as Effect;
 }
+// How far a play moved each clock, by name (Play `seconds`): whole seconds,
+// within what an item does. Anything else is left out.
+function asMoves(v: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, n] of Object.entries(asObj(v)).slice(0, MAX_PLAYERS)) {
+    const name = cleanName(k);
+    const seconds = asInt(n, -MAX_EFFECT_SECONDS, MAX_EFFECT_SECONDS);
+    if (name && seconds !== null) out[name] = seconds;
+  }
+  return out;
+}
 export const asRefusal = (v: unknown): Refusal | null => (REFUSALS.includes(v as Refusal) ? (v as Refusal) : null);
 // The most plays a round can have: one a player a stage, far past any real game.
 const MAX_PLAYS = 1000;
@@ -203,7 +214,7 @@ export function asPlay(v: unknown): Play | null {
   const round = asRound(p.round);
   const stage = asStage(p.stage);
   if (!req || !by || !item || !aim || !effect || !on.length || round === null || stage === null) return null;
-  return { req, by, item, aim, effect, on, round, stage };
+  return { req, by, item, aim, effect, on, seconds: asMoves(p.seconds), round, stage };
 }
 export const asPlays = (v: unknown): Play[] => list(v, MAX_PLAYS).map(asPlay).filter((p): p is Play => p !== null);
 

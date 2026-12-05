@@ -20,6 +20,7 @@ type Phone = {
   held: Record<string, number>;
   refused: { ask: Ask; why: Refusal } | null;
   asking: Ask | null;
+  retimed: number;
 };
 
 const ref = <T,>(current: T) => ({ current });
@@ -29,11 +30,19 @@ const ref = <T,>(current: T) => ({ current });
 // as `flush` delivers them; `lose` makes the next message of that kind to
 // that phone go missing.
 function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
+  const endsAt = Date.now() + 60_000; // the stage's own end, a minute off
   const queue: Sent[] = [];
   const lost: { event: string; to: string }[] = [];
   const sent: string[] = [];
   const phones: Phone[] = names.map((name) => {
-    const phone: Phone = { name, e: null, held: { 'item.mud': 2, 'item.plus15': 1, 'item.lightning': 1 }, refused: null, asking: null };
+    const phone: Phone = {
+      name,
+      e: null,
+      held: { 'item.mud': 2, 'item.plus15': 1, 'item.lightning': 1 },
+      refused: null,
+      asking: null,
+      retimed: 0,
+    };
     const e: any = {
       itemsOnRef: ref(true),
       playsRef: ref<Play[]>([]),
@@ -62,6 +71,8 @@ function room(names = ['Ann', 'Bo', 'Cy', 'Dee']) {
       setAsking: (a: Ask | null) => (phone.asking = a),
       setRefused: (r: Phone['refused']) => (phone.refused = r),
       presentNames: () => names,
+      stageEnd: () => endsAt,
+      retime: () => phone.retimed++,
       changed: () => {},
       send: (event: string, payload: unknown) => {
         sent.push(event);
@@ -141,6 +152,16 @@ describe('using an item in a game', () => {
     r.flush();
     assert.equal(bo.held['item.mud'], 1);
     for (const phone of r.phones) assert.equal(plays(phone).length, 1, phone.name);
+  });
+
+  test("a time item moves the clocks on every phone, once, whatever's heard twice", () => {
+    const r = room();
+    r.by('Bo').e.playItem('item.lightning');
+    r.flush();
+    for (const phone of r.phones) {
+      assert.equal(phone.retimed, 1, phone.name);
+      assert.deepEqual(plays(phone)[0].seconds, { Ann: -15, Cy: -15, Dee: -15 });
+    }
   });
 
   test('an ask lost on its way is sent again', () => {

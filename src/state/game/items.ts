@@ -49,6 +49,8 @@ export function installItems(e: Engine) {
     skip: skipRef.current,
     here: e.presentNames(),
     plays: playsRef.current,
+    endsAt: e.stageEnd(),
+    now: Date.now(),
   });
 
   // Whether this game has items, as whoever started it said (rounds.ts
@@ -127,11 +129,13 @@ export function installItems(e: Engine) {
   };
 
   // A play the keeper allowed: every phone keeps it with the round's (one
-  // heard twice is kept once), and the player who asked uses the item up.
+  // heard twice is kept once), and moves the clocks it moved (clock.ts
+  // retime); the player who asked uses the item up.
   const onPlay = (play: Play) => {
     const plays = addPlay(playsRef.current, play);
     if (plays) {
       setPlaysBoth(plays);
+      e.retime();
       e.changed();
     }
     settleAsk();
