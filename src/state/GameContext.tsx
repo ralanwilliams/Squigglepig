@@ -99,7 +99,10 @@ export function useGame(): Game {
  * them (./rules gameHasItems). Time items move a player's own clock: each
  * turn runs out at the stage's end moved by the time played on that player,
  * and the stage ends once the last player still at it has run out
- * (./game/clock.ts, src/items/time.ts).
+ * (./game/clock.ts, src/items/time.ts). While an ask is on its way, the
+ * player's screen holds its clock (`holdClock`), for as long as the keeper
+ * waits on a last-second turn. The screens show the items in a tray
+ * (src/items/ItemTray.tsx).
  *
  * The provider itself only holds what the screens see (React state), and
  * hands the game's engine (./game/engine.ts) the app's comings and goings.
@@ -141,6 +144,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [itemsOn, setItemsOn] = useState(false);
   const [plays, setPlays] = useState<Play[]>([]);
   const [asking, setAsking] = useState<Ask | null>(null);
+  const [askHold, setAskHold] = useState(false);
   const [refused, setRefused] = useState<Refused | null>(null);
 
   const myAvatar = useMyAvatar();
@@ -185,6 +189,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         setItemsOn,
         setPlays,
         setAsking,
+        setAskHold,
         setRefused,
       },
       pathname,
@@ -342,10 +347,12 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
         stageTime: view.stageTime,
         stillWorking: view.stillWorking,
         resuming,
+        holdClock: resuming || askHold,
         itemsOn,
         plays,
         asking,
         refused,
+        itemStage: e.itemStage,
         enterRoom: e.enterRoom,
         returnToRoom: e.returnToRoom,
         askToLeave: e.askToLeave,

@@ -7,6 +7,8 @@ import { PigButton } from '../src/components/PigButton';
 import { ButtonNote } from '../src/components/ButtonNote';
 import { LeaveButton } from '../src/components/LeaveButton';
 import { useGame } from '../src/state/GameContext';
+import { ItemTray } from '../src/items/ItemTray';
+import { useItemTray } from '../src/items/useItemTray';
 import { useMyAvatar } from '../src/avatar/avatar';
 import { TIMERS } from '../src/lib/timers';
 import { PHRASE_MAX } from '../src/lib/text';
@@ -32,7 +34,8 @@ const NAMES = 3;
 // box with the timer beside it, and Submit sits where it does on those, so
 // the round reads as one continuous place. Like guessing, it keeps the turn it
 // opened on, and a prompt typed but not handed in when the clock runs out (or
-// the game moves on) is handed in then.
+// the game moves on) is handed in then. In a game with items, they're in a
+// tray above Submit (on its side, under it), as on drawing and guessing.
 export default function Prompts() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
@@ -43,7 +46,7 @@ export default function Prompts() {
     turnTime,
     stageEndsAt,
     stageTime,
-    resuming,
+    holdClock,
     round,
     roster,
     players: inRoom,
@@ -53,6 +56,7 @@ export default function Prompts() {
     away,
   } = useGame();
   const myAvatar = useMyAvatar();
+  const tray = useItemTray();
   const [myTurn] = useState(turn);
   const [draft, setDraft] = useState('');
   const [sentText, setSentText] = useState('');
@@ -134,7 +138,7 @@ export default function Prompts() {
       timeLimit={clock.seconds}
       until={clock.until}
       onExpire={handle}
-      hold={resuming}
+      hold={holdClock}
       top={
         <PigInput
           style={[styles.field, ready && styles.done]}
@@ -150,6 +154,7 @@ export default function Prompts() {
         />
       }
       primary={ready ? <ButtonNote text="Player ready" live /> : <PigButton name="Submit" onPress={handle} />}
+      tray={tray && <ItemTray tray={tray} />}
       footer={<LeaveButton />}
     />
   );

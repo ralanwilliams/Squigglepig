@@ -4,6 +4,8 @@ import { PigCanvas } from '../src/components/PigCanvas';
 import { FitText } from '../src/components/FitText';
 import { LeaveButton } from '../src/components/LeaveButton';
 import { useGame } from '../src/state/GameContext';
+import { ItemTray } from '../src/items/ItemTray';
+import { useItemTray } from '../src/items/useItemTray';
 import { TIMERS } from '../src/lib/timers';
 import { font, type Theme } from '../src/theme/tokens';
 import { useThemedStyles } from '../src/theme/theme';
@@ -15,11 +17,13 @@ import { useUi } from '../src/theme/responsive';
 // whenever it's handed in (state/game/turns.ts submitCell), and its clock is the
 // game's (turnEndsAt: the stage's, moved by any time items played on this
 // player, `turnTime`), held while the phone catches up after a trip out of
-// the app (`resuming`).
+// the app, or while an item it asked to use waits on its answer
+// (`holdClock`). In a game with items, they're in a tray under the canvas.
 export default function Drawing() {
   const ui = useUi();
   const styles = useThemedStyles(makeStyles);
-  const { submitCell, prev, turn, turnEndsAt, turnTime, resuming } = useGame();
+  const { submitCell, prev, turn, turnEndsAt, turnTime, holdClock } = useGame();
+  const tray = useItemTray();
   const [myTurn] = useState(turn);
   const text = prev && 'text' in prev ? prev.text : '';
 
@@ -40,8 +44,9 @@ export default function Drawing() {
       onSubmit={(data, closing) => submitCell(data, myTurn, closing)}
       timeLimit={TIMERS.draw + turnTime}
       until={turnEndsAt}
-      hold={resuming}
+      hold={holdClock}
       header={header}
+      tray={tray && <ItemTray tray={tray} />}
       footer={<LeaveButton />}
     />
   );

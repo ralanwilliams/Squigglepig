@@ -6,8 +6,9 @@ import { gameBrush } from '../state/brush';
 
 // The drawing screen's canvas (app/drawing.tsx): the drawing board
 // (DrawingBoard.tsx: ink, stickers, zoom, Clear · Undo) in the frame shared
-// with the guessing screen (WorkStage), with its timer and Submit. When the
-// time runs out, what's there is submitted. The drawing is kept here
+// with the guessing screen (WorkStage), with its timer, Submit and the game's
+// tray of items, if it has them (`tray`). When the time runs out, what's
+// there is submitted. The drawing is kept here
 // (useDrawingStore), so it survives the phone turning: WorkStage draws the
 // board somewhere else then, and it starts afresh. Its brush is the game's,
 // so the next turn starts with the ink and width this one ended on.
@@ -21,6 +22,7 @@ export function PigCanvas({
   until,
   hold,
   header,
+  tray,
   footer,
 }: {
   onSubmit: (data: string, closing?: boolean) => void;
@@ -28,6 +30,7 @@ export function PigCanvas({
   until?: number; // when the clock runs out (epoch ms), if not timeLimit from now
   hold?: boolean; // don't run out yet (WorkStage)
   header?: React.ReactNode;
+  tray?: React.ReactNode;
   footer?: React.ReactNode;
 }) {
   const board = useRef<DrawingBoardHandle>(null);
@@ -61,6 +64,7 @@ export function PigCanvas({
       hold={hold}
       top={header}
       primary={<PigButton name="Submit" onPress={submit} />}
+      tray={tray}
       footer={footer}
     />
   );
