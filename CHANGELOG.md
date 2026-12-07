@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.15.0]
+
+### Added
+- In-game items: prizes you win in solo games, like brushes and stickers, but you use them up in a party game, to give yourself more time or to get in everyone else's way. Choose one as a solo game's prize and you get one of it; you can carry up to 5 of each. There are eight:
+  - Muddy Pig (common): a muddy pig trots across another player's drawing, leaving mud over it for 8 seconds. Only they see the mud: the drawing they hand in is clean
+  - −5 s (common), −15 s (rare) and −30 s (premium): take time off the clock of a player you choose
+  - Sausage Fingers (rare): another player can only draw with the widest brush for 15 seconds
+  - +15 s (rare) and +30 s (premium): add time to your own clock, at once
+  - Lightning Round (premium): takes 15 seconds off everyone else who's still working
+- In a party game, the items you have are in a tray on the writing, drawing and guessing screens. Tap one to use it. To throw one at someone, tap it, then tap their pig; tap ✕ to put it back. Muddy Pig and Sausage Fingers work while drawing, and the time items while writing, drawing or guessing
+- Items keep it fair: you can use one a turn, and nobody can be hit more than twice a turn (a Lightning Round counts as a hit). Taking time away never leaves anyone with less than 10 seconds. You can only throw an item at someone who has Squigglepig open and hasn't handed in yet; a Lightning Round hits everyone still working, even players who are away
+- An item is used up only once it lands. If it can't (say the player has just handed in), you keep it, and you're told why
+- You're told when an item lands: the player who used it, that it worked, and whoever it hit, who did what to them. A change to your clock shows under it (+15 s), a Lightning Round lights up the screen of everyone it hits (not with Reduce motion), and Mud or Sausage Fingers counts down on your canvas while it lasts
+- ☰ › Items shows the items you have and how many of each. Tap one to see what it does and when it can be used. One you have none of is dimmed
+- There are no items in Two player games, in a Pig Off or at the reveal. A game only has items if everyone in it has Squigglepig 2.15: with anyone on an older version, it's played without them
+
+### Changed
+- A solo game's prize can be an item again and again, until you carry 5 of it, so there's still something to win once you've won everything else. Taking one says what it does and how many you have now
+- Since a time item moves only one player's clock, players' clocks can now run out at different times. Once you've handed in your prompt, and on the waiting screen, the clock counts down to when the last player still at it runs out of time
+- Help & FAQ explains items, and the Privacy Policy covers them: the items you use, and who you use them on, are shown to the players in your room; the game server keeps the items used in the current round with the rest of the game in progress; and how many of each you have stays on your phone
+
 ## [2.14.0]
 
 ### Added

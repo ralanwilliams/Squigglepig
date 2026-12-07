@@ -1,6 +1,6 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { holdsBack, isRoomScreen, leaveCost, menuNavFor, navFor } from '../src/state/nav';
+import { holdsBack, isRoomScreen, leaveCost, menuNavFor, navFor, rejoinsAtLaunch, stranded } from '../src/state/nav';
 
 // Bug: Back from the lobby showed "Reconnecting…" (the home screen that had
 // put the lobby over itself never stopped checking), and there was nothing
@@ -95,5 +95,31 @@ describe("where the menu's pages open", () => {
   });
   test('from anywhere else, straight over Home: Back is Home', () => {
     assert.equal(menuNavFor('/arcade'), 'rehome');
+  });
+});
+
+// Bug: reloading the page mid-game (the web, or the app installed from it)
+// left the player on the game's screen with no game behind it: the clock at
+// 0, Submit doing nothing, the reveal on "Tallying…" for ever, and only Leave
+// game to get out. The launch only went back into the saved room when the app
+// opened on home. Now it does when it opens on the room's own screens too,
+// and a room's screen with no room behind it goes home.
+const ROOM_SCREENS = ['/lobby', '/prompts', '/drawing', '/guessing', '/waiting', '/reveal', '/pigoff', '/scoreboard'];
+describe('opening on a room screen', () => {
+  test("a reload on any of the room's screens goes back into the room", () => {
+    for (const here of ROOM_SCREENS) assert.equal(rejoinsAtLaunch(false, here), true, here);
+  });
+  test('opening on home goes back into the room, as before', () => {
+    assert.equal(rejoinsAtLaunch(true, '/'), true);
+  });
+  test("a room link (Join) doesn't: the link is what the player came for", () => {
+    assert.equal(rejoinsAtLaunch(false, '/join'), false);
+  });
+  test("a room's screen with no room behind it goes home", () => {
+    for (const here of ROOM_SCREENS) assert.equal(stranded(false, here), true, here);
+  });
+  test('in the room, or anywhere but its screens, it stays', () => {
+    assert.equal(stranded(true, '/drawing'), false);
+    for (const here of ['/', '/join', '/create', '/arcade', '/pig']) assert.equal(stranded(false, here), false, here);
   });
 });
