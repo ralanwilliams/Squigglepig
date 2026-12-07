@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { router, useIsFocused } from 'expo-router';
+import { router, useIsFocused, usePathname } from 'expo-router';
 import { Stage } from '../src/components/Stage';
 import { Logo } from '../src/components/Logo';
 import { Heading } from '../src/components/Heading';
@@ -8,6 +8,8 @@ import { SnoutSecret } from '../src/components/SnoutSecret';
 import { showToast } from '../src/components/Toast';
 import { IMAGES } from '../src/assets/assets';
 import { entryMessage, useGame } from '../src/state/GameContext';
+import { rejoinsAtLaunch } from '../src/state/nav';
+import { useStrandedGoesHome } from '../src/state/useStrandedGoesHome';
 import { PLAYABLE } from '../src/arcade/games';
 import { clearSession, loadSession } from '../src/lib/session';
 import { showWalkthrough, tutorialDone } from '../src/lib/tutorial';
@@ -36,10 +38,17 @@ let launchChecked = false;
 // until home is on screen. (It's the app's one walkthrough, the menu's How to
 // play too: showWalkthrough. If going elsewhere closes it before it's
 // finished or skipped, it opens again the next time home is on screen.)
+//
+// The app can also open on one of the room's own screens (a page reload on
+// the web, or the screen's address typed in), with home under it. That game
+// is what the player came back to, so the saved room is gone back into, the
+// same as from here (rejoinsAtLaunch). If it can't be, the screen gives way
+// to this one, which says why (useStrandedGoesHome).
 export default function Home() {
   const { enterRoom, room, returnToRoom } = useGame();
   const focused = useIsFocused();
-  const [checking, setChecking] = useState(!launchChecked && focused);
+  const rejoins = rejoinsAtLaunch(focused, usePathname());
+  const [checking, setChecking] = useState(!launchChecked && rejoins);
   const rejoined = useRef(false);
 
   useEffect(() => {
@@ -47,7 +56,7 @@ export default function Home() {
     (async () => {
       if (!launchChecked) {
         launchChecked = true;
-        const s = focused ? await loadSession() : null;
+        const s = rejoins ? await loadSession() : null;
         if (s) {
           const status = await enterRoom(s.room, s.username, { rejoin: true }); // rejoins + syncs into the live round
           if (status === 'ok') {
@@ -69,6 +78,8 @@ export default function Home() {
       active = false;
     };
   }, []);
+
+  useStrandedGoesHome(!checking);
 
   // The first-run walkthrough, whenever home is on screen until it's been
   // finished or skipped (not over a home the launch went back into a room from).

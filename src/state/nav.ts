@@ -12,6 +12,16 @@ import { isGameOn, type Phase } from './rules';
 const ROOM_SCREENS = new Set(['/lobby', '/prompts', '/drawing', '/guessing', '/waiting', '/reveal', '/pigoff', '/scoreboard']);
 export const isRoomScreen = (path: string) => ROOM_SCREENS.has(path);
 
+// Whether the launch goes back into the saved room (app/index.tsx): when the
+// app opens on home, or on one of the room's own screens, which a page reload
+// on the web (or the screen's address typed in) opens with home under it. Not
+// when it opens on a room link (Join): the link is what the player came for.
+export const rejoinsAtLaunch = (onHome: boolean, here: string) => onHome || isRoomScreen(here);
+
+// A room's screen with no room behind it: nothing on it works (the clock sits
+// at 0, Submit does nothing), so it goes home (./useStrandedGoesHome.ts).
+export const stranded = (inRoom: boolean, here: string) => !inRoom && isRoomScreen(here);
+
 // How to get from `here` to the room's screen `path`:
 //   'replace' — a room screen gives way to the next (a fresh one each time,
 //               so a new turn starts afresh);
