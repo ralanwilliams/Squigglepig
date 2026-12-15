@@ -18,6 +18,8 @@ export const CONTACT_EMAIL = 'alan@ralanwilliams.com';
 export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.squigglepig.app';
 export const PLAY_STORE_APP_URL = 'market://details?id=com.squigglepig.app'; // opens the Play Store app itself
 export const APP_STORE_URL = 'https://apps.apple.com/app/id6822231355';
+// Opens the App Store app itself, on the listing.
+export const APP_STORE_APP_URL = 'itms-apps://apps.apple.com/app/id6822231355';
 // Opens the App Store app itself, on the listing's Write a Review sheet.
 export const APP_STORE_REVIEW_URL = 'itms-apps://apps.apple.com/app/id6822231355?action=write-review';
 export const HELP_URL = `${LINK_ORIGIN}/help`;
