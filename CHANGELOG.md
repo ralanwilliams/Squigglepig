@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.0]
+
+### Added
+- When a newer version of Squigglepig is in the App Store or Google Play, a quiet line under the buttons on Home says so. Tap Update to go to the store, or ✕ to hide it until the next version comes out. It never shows during a game
+
+### Changed
+- The Privacy Policy now lists Apple's App Store and Google Play among the services the app connects to: they're asked whether a newer version is out, and are sent nothing about you
+
 ## [2.15.0]
 
 ### Added
@@ -24,6 +32,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - A solo game's prize can be an item again and again, until you carry 5 of it, so there's still something to win once you've won everything else. Taking one says what it does and how many you have now
 - Since a time item moves only one player's clock, players' clocks can now run out at different times. Once you've handed in your prompt, and on the waiting screen, the clock counts down to when the last player still at it runs out of time
 - Help & FAQ explains items, and the Privacy Policy covers them: the items you use, and who you use them on, are shown to the players in your room; the game server keeps the items used in the current round with the rest of the game in progress; and how many of each you have stays on your phone
+
+### Fixed
+- On the web, reloading the page during a game left you on that screen cut off from the room: the clock sat at 0 and Submit did nothing, and Leave game was the only way out. Reloading now takes you back into your game. If the room has closed, or you'd left it, you go Home and are told why
 
 ## [2.14.0]
 

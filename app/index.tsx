@@ -6,6 +6,7 @@ import { Heading } from '../src/components/Heading';
 import { PigButton } from '../src/components/PigButton';
 import { SnoutSecret } from '../src/components/SnoutSecret';
 import { showToast } from '../src/components/Toast';
+import { UpdateBanner } from '../src/components/UpdateBanner';
 import { IMAGES } from '../src/assets/assets';
 import { entryMessage, useGame } from '../src/state/GameContext';
 import { rejoinsAtLaunch } from '../src/state/nav';
@@ -13,6 +14,7 @@ import { useStrandedGoesHome } from '../src/state/useStrandedGoesHome';
 import { PLAYABLE } from '../src/arcade/games';
 import { clearSession, loadSession } from '../src/lib/session';
 import { showWalkthrough, tutorialDone } from '../src/lib/tutorial';
+import { useUpdateNotice } from '../src/lib/useUpdateNotice';
 
 // The saved room is gone back into once per launch (a second home screen, or
 // coming back to this one, doesn't try again).
@@ -44,12 +46,16 @@ let launchChecked = false;
 // is what the player came back to, so the saved room is gone back into, the
 // same as from here (rejoinsAtLaunch). If it can't be, the screen gives way
 // to this one, which says why (useStrandedGoesHome).
+//
+// Under the buttons, a quiet line says when the store has a newer version
+// (useUpdateNotice): only here, never over a game.
 export default function Home() {
   const { enterRoom, room, returnToRoom } = useGame();
   const focused = useIsFocused();
   const rejoins = rejoinsAtLaunch(focused, usePathname());
   const [checking, setChecking] = useState(!launchChecked && rejoins);
   const rejoined = useRef(false);
+  const notice = useUpdateNotice();
 
   useEffect(() => {
     let active = true;
@@ -116,6 +122,7 @@ export default function Home() {
           <PigButton name="Create Game" onPress={() => router.push('/create')} />
           <PigButton name="Join Game" onPress={() => router.push('/join')} />
           {PLAYABLE.length ? <PigButton name="Play Solo" onPress={() => router.push('/arcade')} /> : null}
+          {notice.shown ? <UpdateBanner onUpdate={notice.update} onDismiss={notice.dismiss} /> : null}
         </>
       }
     />

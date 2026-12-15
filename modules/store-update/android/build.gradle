@@ -1,0 +1,20 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'app.squigglepig.storeupdate'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.storeupdate"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // Google Play's in-app updates: whether Play has a newer build for this install.
+  implementation 'com.google.android.play:app-update:2.1.0'
+}

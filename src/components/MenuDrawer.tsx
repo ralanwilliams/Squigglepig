@@ -17,17 +17,8 @@ import { font, type Theme } from '../theme/tokens';
 import { useReducedMotion, useTheme, useThemeMode, useThemedStyles } from '../theme/theme';
 import { ANY_WAY_UP, FONT_CAP, useAppFrame, useUi, type Ui } from '../theme/responsive';
 import { Backdrop } from './Backdrop';
-import {
-  APP_STORE_REVIEW_URL,
-  APP_STORE_URL,
-  CONTACT_EMAIL,
-  DEVELOPER_URL,
-  HELP_URL,
-  PLAY_STORE_APP_URL,
-  PLAY_STORE_URL,
-  PRIVACY_URL,
-  TERMS_URL,
-} from '../lib/links';
+import { CONTACT_EMAIL, DEVELOPER_URL, HELP_URL, PRIVACY_URL, TERMS_URL } from '../lib/links';
+import { openStoreReview } from '../lib/openStore';
 
 const VERSION = Constants.expoConfig?.version ?? '';
 const OPEN_MS = 220;
@@ -103,15 +94,6 @@ type MenuPath = '/licenses' | RewardsPath;
 
 function open(url: string) {
   return Linking.openURL(url);
-}
-
-// Each platform's own store, opened in the store app where there is one. On the
-// web, an iPhone or iPad goes to the App Store and everything else to Play.
-function rate() {
-  if (Platform.OS === 'android') return open(PLAY_STORE_APP_URL).catch(() => open(PLAY_STORE_URL));
-  if (Platform.OS === 'ios') return open(APP_STORE_REVIEW_URL).catch(() => open(APP_STORE_URL));
-  const apple = typeof navigator !== 'undefined' && /iPhone|iPad|iPod/.test(navigator.userAgent);
-  return open(apple ? APP_STORE_URL : PLAY_STORE_URL);
 }
 
 function MenuDrawer({ open: visible, onClose }: { open: boolean; onClose: () => void }) {
@@ -196,7 +178,7 @@ function MenuDrawer({ open: visible, onClose }: { open: boolean; onClose: () => 
   const support: Row[] = [
     { icon: 'play', label: 'How to play', onPress: howToPlay, trailing: 'chevron' },
     { icon: 'feedback', label: 'Send feedback', onPress: feedback, trailing: 'external' },
-    { icon: 'star', label: 'Rate this app', onPress: rate, trailing: 'external' },
+    { icon: 'star', label: 'Rate this app', onPress: openStoreReview, trailing: 'external' },
     { icon: 'help', label: 'Help & FAQ', onPress: () => open(HELP_URL), trailing: 'external' },
   ];
   const toggleNotifications = () =>
